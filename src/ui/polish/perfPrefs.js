@@ -14,7 +14,7 @@ function fpsLoop(now) {
   if (now - t0 >= 500) {
     const fps = Math.round((frames * 1000) / (now - t0));
     fpsEl.textContent = fps + ' fps';
-    fpsEl.style.color = fps >= 28 ? '#8ef59a' : fps >= 18 ? '#ffd36a' : '#ff7a6a';
+    fpsEl.style.color = fps >= 55 ? '#8ef59a' : fps >= 30 ? '#ffd36a' : '#ff7a6a';
     frames = 0;
     t0 = now;
   }

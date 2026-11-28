@@ -1354,12 +1354,17 @@ void main(){
     const pr = nativePx();
     if (Math.abs(renderer.getPixelRatio() - pr) > E) onResize();
   };
+  const GFX_SLOW = 0.02; // 50 fps
+  const GFX_FAST = 0.0175; // ~57 fps
   function gfxAdapt(avg) {
     const now = performance.now();
     const rg = roads.range;
     keepNative();
     if (sharp.target && !sharp.enabled && !sharp.debugOff) sharp.enabled = true; // never off
-    if (avg > 0.03) {
+    // Target 60 fps (28 Nov 2026, Sandile). Trim when frames average
+    // slower than ~50 fps (20 ms); restore when faster than ~57 fps (17.5 ms),
+    // which a phone locked to 60 Hz reaches at 16.7 ms. 50-57 fps holds steady.
+    if (avg > GFX_SLOW) {
       if (now - gfxStats.lastUp < 7000) gfxStats.upBlock = now + 30000;
       gfxStats.steps++;
       if (rg > 0.5 + E) setRange(Math.max(0.5, rg - 0.15)); // 1. draw distance
@@ -1377,7 +1382,7 @@ void main(){
       else if (treeD() > 0.4 + E) setTrees(0.4);
       else if (mirE() < 5) setMir(5);
       else gfxStats.steps--;
-    } else if (avg < 0.021 && now > gfxStats.upBlock) {
+    } else if (avg < GFX_FAST && now > gfxStats.upBlock) {
       gfxStats.lastUp = now;
       if (mirE() > 3) setMir(3);
       else if (treeD() < 0.6 - E) setTrees(0.6);
@@ -1436,7 +1441,7 @@ void main(){
         bootFrames = -1;
       }
     }
-    // Invisible performance safety: aim for ~33-45 fps on any phone while
+    // Invisible performance safety: aim for 60 fps on any phone while
     // the HD look stays (see gfxAdapt). Headroom restores in reverse. A step up that makes things slow again blocks steps up for
     // 30 s, so it does not flip-flop.
     resT += Math.min(raw, 0.1);
