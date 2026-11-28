@@ -54,6 +54,7 @@ import { Trains } from './world/trains.js';
 import { VEHICLE_TYPES } from './game/models.js';
 import { Story } from './story/story.js';
 import { SkyHD } from './world/skyHD.js';
+import { TownshipStreamer, streamingEnabled } from './world/streamer.js';
 // Full sharpness: every texture made while loading already gets the GPU's
 // max anisotropic filtering (read from a probe context in gfx.js).
 THREE.Texture.DEFAULT_ANISOTROPY = Math.max(1, GFX.maxAniso || 1);
@@ -1412,6 +1413,21 @@ void main(){
   setTrees(caps.trees);
   setRange(caps.range);
   setHumanCap(caps.humanCap);
+  // Township streaming (OFF by default; localStorage 'izk.stream'='1' or
+  // ?stream=1 turns it on). It only loads/unloads the per-township JSON next
+  // to the normal full-map boot for now; see src/world/streamer.js.
+  let streamer = null;
+  if (streamingEnabled()) {
+    const s = new TownshipStreamer({ fetchJson: loadJson, maxLoaded: MOBILE ? 8 : 12 });
+    s.init()
+      .then(() => {
+        streamer = s;
+        if (window.__izk) window.__izk.stream = s;
+        window.__izkStream = s;
+        console.log('[IZK] township streaming on:', s.index.townships.length, 'townships');
+      })
+      .catch((err) => console.warn('[IZK] township streaming unavailable', err));
+  }
   let lastT = performance.now();
   let beatT = 0;
   const fullView = new THREE.Vector2();
@@ -1616,6 +1632,7 @@ void main(){
     if (buildings) buildings.update(camera.position.x, camera.position.z, 1);
     if (kasi) kasi.update(camera.position.x, camera.position.z);
     if (osmDetail) osmDetail.update(camera.position.x, camera.position.z);
+    if (streamer) streamer.update(camera.position.x, camera.position.z);
     if (grounds) grounds.update(camera.position.x, camera.position.z);
     if (publicPlaces) publicPlaces.update(camera.position.x, camera.position.z);
     if (mallInteriors) mallInteriors.update(camera.position.x, camera.position.z, player.x, player.z);

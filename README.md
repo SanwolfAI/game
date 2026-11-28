@@ -50,6 +50,41 @@ Next, in order:
 
 Version 2 adds on-foot careers (nurse, doctor, security, cop), health and hunger.
 
+## Roadmap
+
+The plan, in order. **After each finished step, update its status and % here.**
+
+Status: ✅ Done · 🟡 In progress · ⬜ Not started
+
+| # | Step | Status |
+|---|------|--------|
+| 1 | **HD small player car.** Low Poly Small car by scailman (CC BY 4.0) as the HD player car. Draft PR open. | 🟡 In progress (draft PR) |
+| 2 | **JSON data split.** The map split into 58 small township files plus places, cars, missions and daily-reward files, so phones can load only what is nearby. Files and loader are in; the loader is off by default (see below). | 🟡 In progress 60% |
+| 3 | **Front page.** One screen at a time: garage with your car, Career (opens its own clean story-mode page), Missions, Testing Ground, Dealer (buy cars), Tune, Daily Reward, Settings. | ⬜ Not started 0% |
+| 4 | **Missions.** Licence first (it locks the rest), then Mission 1 Uber driver, Mission 2 Truck driver, Mission 3 Minibus taxi driver, 100 levels each; Testing Ground with 100 levels; daily rewards. Level data is ready in `src/data/missions/` and `src/data/rewards/`; game logic still to do. | 🟡 In progress 10% |
+| 5 | **Controls.** Bigger steering wheel by default, resize and drag the controls, choose wheel / buttons / tilt, all saved on the phone. | ⬜ Not started 0% |
+| 6 | **Other backlog.** Mall interiors, houses for Umlazi, Chatsworth, Clermont, Lamontville and Wentworth, fence collision, Durban North wall texture, real car sounds, credits screen. | ⬜ Not started 0% |
+
+### Step 2 in detail: split world data
+
+Done:
+
+- `npm run build:split` (`scripts/build-split.mjs`) writes, from the data already in the repo:
+  - `src/data/world/index.json`: 58 townships (Umlazi, KwaMashu, Chatsworth, Clermont, Lamontville, Wentworth, Durban CBD, Durban North, Phoenix, Inanda, Pinetown and more) with name, centre, bounding box, neighbours and file name. A spot belongs to the township whose centre is nearest.
+  - `src/data/world/global.json`: the coastline (shared by all townships).
+  - `src/data/townships/<id>.json`: each township's roads, rail, beaches, residential areas, place names and points of interest (biggest file about 390 KB, against 4.4 MB for the whole map). Put back together they equal `durban-game.json` exactly; `npm test` checks this.
+  - `src/data/places/index.json`: 1,128 hospitals, clinics, schools, police and fire stations, malls, taxi ranks, fuel stations, train and bus stations. Still missing from the map data: pharmacies, banks/ATMs, car dealers, mechanics, car washes, tyre shops, post offices, churches, hotels, restaurants/shisanyamas/taverns, courts.
+  - `src/data/cars.json`: 274 cars (the 5 in the game, the HD small car marked "pending PR", and the 268-car SA catalogue) with make, model, type, model file, placeholder price, stats, paint colours, licence code and model credit.
+  - `src/data/missions/` (licence, uber, truck, taxi, testing; 100 levels each) and `src/data/rewards/daily.json` (30-day cycle). Data only for now.
+- `src/world/streamer.js`: keeps the township you are in plus its neighbours loaded and drops far ones. **Off by default.** Turn it on with `?stream=1` in the address, or `localStorage.setItem('izk.stream', '1')`.
+
+Next for step 2:
+
+1. Build and remove road, landuse and label meshes per township as the streamer loads and drops them, so the phone stops building the whole map at start-up (this is where load time and memory actually drop).
+2. Split `durban-detail.json` (2.8 MB) and `durban-buildings.bin` (10 MB) per township the same way.
+3. Measure on the Hisense E32 Pro and Samsung A04, then switch streaming on by default and stop shipping `durban-game.json` (today both are in the APK, about 4.5 MB extra before compression).
+4. Note: the road data has nothing west of Pinetown (Kloof, Hillcrest, Botha's Hill) or at La Mercy, so those townships hold only points of interest for now.
+
 ## Controls (keyboard)
 
 | Key | Action |
