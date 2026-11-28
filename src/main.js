@@ -356,6 +356,7 @@ void main(){
   const stars = buildStars();
   scene.add(stars);
   const weather = new Weather(scene);
+  camera.layers.enable(1); // rain streaks (weather.js) show in the main view only
   const moonDisc = new THREE.Mesh(
     new THREE.SphereGeometry(120, 16, 12),
     new THREE.MeshBasicMaterial({ color: 0xe8edff, fog: false })

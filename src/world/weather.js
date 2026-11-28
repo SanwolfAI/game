@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { thunderSound, setRainLevel } from '../game/audio.js';
+import { GFX } from '../core/gfx.js';
 
 // Random live weather. Nobody can predict it: Math.random picks the next state
 // and how long it lasts, then everything blends smoothly into it.
@@ -71,7 +72,8 @@ export class Weather {
     this.nextBolt = 5 + Math.random() * 10;
 
     // rain streaks: one LineSegments box that follows the camera
-    const N = 1400;
+    // fewer streaks on budget phones (rain freezes, 28 Nov 2026)
+    const N = GFX.budget ? 600 : 1400;
     const pos = new Float32Array(N * 6);
     this.drops = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
@@ -84,6 +86,8 @@ export class Weather {
     this.rainMat = new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0, depthWrite: false, fog: false });
     this.rain = new THREE.LineSegments(geo, this.rainMat);
     this.rain.frustumCulled = false;
+    // layer 1: the main camera only, so the mirrors don't draw rain 3 more times
+    this.rain.layers.set(1);
     this.rain.visible = false;
     this.N = N;
     scene.add(this.rain);
