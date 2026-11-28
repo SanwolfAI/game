@@ -146,7 +146,7 @@ export class PathMover {
 
 // Distance to the nearest traffic car in the lane ahead (2-30 m), else 99.
 // Read only; shared with rides.js so hailed cars queue behind traffic too.
-export function laneGap(T, x, z, yaw) {
+export function laneGap(T, x, z, yaw, look = 30) {
   if (!T || !T.buckets) return 99;
   const fx = Math.sin(yaw);
   const fz = Math.cos(yaw);
@@ -158,7 +158,7 @@ export function laneGap(T, x, z, yaw) {
       const dz = car.pz - z;
       if (dx > 40 || dx < -40 || dz > 40 || dz < -40) continue;
       const along = dx * fx + dz * fz;
-      if (along < 2 || along > 30) continue;
+      if (along < 2 || along > look) continue;
       const side = dx * fz - dz * fx;
       if (side > 2.2 || side < -2.2) continue;
       if (along < best) best = along;
@@ -197,6 +197,8 @@ export class TaxiRide {
     this.ff = 4;
     this.inside = false;
     this.traffic = null;
+    this.isRide = true; // traffic.js: a ride never knocks cars out of the way
+    this.blockT = 0;
     this.stuckT = 0;
     this.ghostT = 0;
     // entity fields (camera, HUD, traffic read these)
@@ -372,7 +374,8 @@ export class TaxiRide {
   // anything in the lane ahead? (traffic cars, read only)
   #trafficAhead() {
     if (this.ghostT > 0) return 99;
-    return laneGap(this.traffic, this.x, this.z, this.yaw);
+    // look further ahead when fast-forwarding (x4 covers 30 m in a blink)
+    return laneGap(this.traffic, this.x, this.z, this.yaw, 30 + 10 * Math.max(0, this.ff - 1));
   }
 
   update(dt) {
@@ -382,9 +385,14 @@ export class TaxiRide {
     // corners, the stop, and a car in front (follow it with a gap)
     let tgt = m.target(m.len - m.s > 600 ? FAST : CRUISE);
     const gap = this.#trafficAhead();
-    if (gap < 30) tgt = Math.min(tgt, Math.max(0, (gap - 7) * 0.8));
+    if (gap < 99) tgt = Math.min(tgt, Math.max(0, (gap - 7) * 0.8 / Math.max(1, this.ff / 2)));
+    // touching a traffic car (traffic.js sets blockT): stop and wait, never push
+    if (this.blockT > 0) {
+      this.blockT -= dt;
+      if (this.ghostT <= 0) tgt = 0;
+    }
     if (this.ghostT > 0) this.ghostT -= dt;
-    if (m.v < 0.3 && gap < 30 && !m.done) {
+    if (m.v < 0.3 && (gap < 99 || this.blockT > 0) && !m.done) {
       this.stuckT += dt;
       if (this.stuckT > 5) {
         this.ghostT = 3; // a stalled car: squeeze past

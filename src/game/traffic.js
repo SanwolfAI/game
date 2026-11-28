@@ -1065,6 +1065,20 @@ export class Traffic {
         const bx = car.crash ? car.crash.x : car.px;
         const bz = car.crash ? car.crash.z : car.pz;
         if (Math.abs(bx - P.x) > 7 || Math.abs(bz - P.z) > 7) continue;
+        // a taxi / e-hail you ride in follows its path: no crash, no knock.
+        // If it touches a traffic car, both stop and the ride waits behind it.
+        if (P.isRide) {
+          if (car.crash) continue;
+          const ddx = bx - P.x;
+          const ddz = bz - P.z;
+          const along = ddx * fx + ddz * fz;
+          const side = ddx * rx + ddz * rz;
+          if (Math.abs(along) < 4.6 && Math.abs(side) < 2.0) {
+            car.v = Math.min(car.v, 0.5);
+            if (along > 0) P.blockT = 0.6; // car in front: the ride waits
+          }
+          continue;
+        }
         const A = this._bA;
         A.x = P.x;
         A.z = P.z;
