@@ -1354,12 +1354,17 @@ void main(){
     const pr = nativePx();
     if (Math.abs(renderer.getPixelRatio() - pr) > E) onResize();
   };
+  const GFX_SLOW = 0.02; // 50 fps
+  const GFX_FAST = 0.0175; // ~57 fps
   function gfxAdapt(avg) {
     const now = performance.now();
     const rg = roads.range;
     keepNative();
     if (sharp.target && !sharp.enabled && !sharp.debugOff) sharp.enabled = true; // never off
-    if (avg > 0.03) {
+    // Target 60 fps (28 Nov 2026, Sandile). Trim when frames average
+    // slower than ~50 fps (20 ms); restore when faster than ~57 fps (17.5 ms),
+    // which a phone locked to 60 Hz reaches at 16.7 ms. 50-57 fps holds steady.
+    if (avg > GFX_SLOW) {
       if (now - gfxStats.lastUp < 7000) gfxStats.upBlock = now + 30000;
       gfxStats.steps++;
       if (rg > 0.5 + E) setRange(Math.max(0.5, rg - 0.15)); // 1. draw distance
@@ -1377,7 +1382,7 @@ void main(){
       else if (treeD() > 0.4 + E) setTrees(0.4);
       else if (mirE() < 5) setMir(5);
       else gfxStats.steps--;
-    } else if (avg < 0.021 && now > gfxStats.upBlock) {
+    } else if (avg < GFX_FAST && now > gfxStats.upBlock) {
       gfxStats.lastUp = now;
       if (mirE() > 3) setMir(3);
       else if (treeD() < 0.6 - E) setTrees(0.6);
@@ -1436,7 +1441,7 @@ void main(){
         bootFrames = -1;
       }
     }
-    // Invisible performance safety: aim for ~33-45 fps on any phone while
+    // Invisible performance safety: aim for 60 fps on any phone while
     // the HD look stays (see gfxAdapt). Headroom restores in reverse. A step up that makes things slow again blocks steps up for
     // 30 s, so it does not flip-flop.
     resT += Math.min(raw, 0.1);
@@ -1474,6 +1479,9 @@ void main(){
     // real time up to 0.1 s per frame, so slow frames don't turn into slow motion
     const dt = Math.min(clock.getDelta(), 0.1);
     const now = gameClock.tick();
+    // x4 ride: the whole street (traffic, people, trains, boats) runs x4 with
+    // the ride and the clock (28 Nov 2026, Sandile)
+    const wdt = dt * (riding() ? ride.ff : 1);
     weather.update(dt, camera, seasonForDate(now).id, now.getHours());
     const { season, solar } = updateEnvironment(now);
     const ent = entity();
@@ -1562,8 +1570,8 @@ void main(){
       shake *= Math.max(0, 1 - dt * 6);
     } else shake = 0;
     roadFeel(dt);
-    if (harbour) harbour.update(dt, performance.now() / 1000);
-    if (trains) trains.update(dt, ent.x, ent.z);
+    if (harbour) harbour.update(wdt, performance.now() / 1000);
+    if (trains) trains.update(wdt, ent.x, ent.z);
     if (crashToastCd > 0) crashToastCd -= dt;
     cameraReady = true;
     camSnap = false;
@@ -1575,7 +1583,7 @@ void main(){
       fares.update(dt, ent, inVehicle, vehicle, now);
     }
     if (story) story.update(dt);
-    if (learners) learners.update(dt, camera.position.x, camera.position.z, now);
+    if (learners) learners.update(wdt, camera.position.x, camera.position.z, now);
     if (busStations) busStations.update(camera.position.x, camera.position.z);
     if (shelters) shelters.update(camera.position.x, camera.position.z);
 
@@ -1585,8 +1593,8 @@ void main(){
     traffic.playerIsCop = inVehicle && vehicle.typeId === 'saps';
     traffic.busy = streetLife.busyAt(ent.x, ent.z, now.getHours() + now.getMinutes() / 60);
     {
-      const n = Math.ceil(dt / 0.05);
-      for (let k = 0; k < n; k++) traffic.update(dt / n, ent.x, ent.z);
+      const n = Math.ceil(wdt / 0.05);
+      for (let k = 0; k < n; k++) traffic.update(wdt / n, ent.x, ent.z);
     }
     roads.update(camera.position.x, camera.position.z);
     if (buildings) buildings.update(camera.position.x, camera.position.z, 1);
@@ -1600,7 +1608,7 @@ void main(){
     dirSigns.update(camera.position.x, camera.position.z);
     water.update(dt);
     realLandmarks.update(camera.position.x, camera.position.z);
-    if (streetLifeOn) streetLife.update(dt, ent.x, ent.z, now.getHours() + now.getMinutes() / 60, inVehicle ? vehicle : null, traffic.onCrash);
+    if (streetLifeOn) streetLife.update(wdt, ent.x, ent.z, now.getHours() + now.getMinutes() / 60, inVehicle ? vehicle : null, traffic.onCrash); // walkers move in a line: one call is fine at x4
 
     // driver view: a real seated field of view (72-78 deg); outside: 62-74
     const targetFov = inVehicle && cockpit.visible ? 72 + Math.min(6, (vehicle.speedKmh / 180) * 6) : inVehicle ? 62 + Math.min(12, (vehicle.speedKmh / 180) * 12) : 62;
