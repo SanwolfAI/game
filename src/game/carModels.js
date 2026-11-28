@@ -3,6 +3,7 @@ import { GLTFLoader } from '../../vendor/three/loaders/GLTFLoader.js';
 import { mergeGeometries } from '../../vendor/three/BufferGeometryUtils.js';
 import { blobMaterial, blobGeometry } from '../world/blobShadow.js';
 import { hdTrafficModel, hdPlayerModel, addPlayerPlates, smoothPlayerPaint, platePartGeometry, scanPlateOffsets, plateInstanceMaterial } from './hdCars.js';
+import { SMALL_CAR, prepareSmallCar } from './smallCar.js';
 
 // Sketchfab cars (CC BY 4.0, credited in #model-credits), pre-optimised by
 // scripts/optimize-vehicles.mjs into src/assets/vehicles/*.glb.
@@ -20,6 +21,12 @@ const PLAYER_MODEL = { gusheshe: 'gusheshe', quantum: 'hiace' };
 const TRAFFIC_MODEL = { gusheshe: 'bmw-lowpoly', quantum: 'hiace' };
 
 const loaded = new Map();
+
+// HD player car with working parts (smallCar.js): plays the player's own
+// Polo Vivo slot only. Traffic, parked and school cars keep their models.
+const SMALL_CAR_FOR = 'polo';
+let smallCarGltf = null;
+let smallCarPlayer = null;
 
 function upgradeMaterial(src, player) {
   const name = (src.name || '').toLowerCase();
@@ -210,6 +217,12 @@ function prepareTraffic(gltf, src) {
 
 export async function loadCarModels() {
   const loader = new GLTFLoader();
+  const smallCar = loader
+    .loadAsync(SMALL_CAR.file)
+    .then((gltf) => {
+      smallCarGltf = gltf;
+    })
+    .catch((err) => console.warn(`[IZK] ${SMALL_CAR.title} unavailable, using the built-in car.`, err));
   await Promise.all(
     SOURCES.map(async (src) => {
       try {
@@ -218,7 +231,7 @@ export async function loadCarModels() {
       } catch (err) {
         console.warn(`[IZK] ${src.title} unavailable, using the built-in car.`, err);
       }
-    })
+    }).concat([smallCar])
   );
   return loaded.size;
 }
@@ -227,7 +240,20 @@ export async function loadCarModels() {
 const HD_PLAYER_PAINT = { polo: 0x2f6fb5, hilux: 0xe8e6df, saps: 0xffffff };
 const hdPlayers = new Map();
 
-export function playerCarModel(typeId) {
+// own = true: the car the player drives (vehicle.js). carMeshClone() passes
+// false for the copies used as parked / school / story cars.
+export function playerCarModel(typeId, own = true) {
+  if (own && typeId === SMALL_CAR_FOR && smallCarGltf) {
+    if (!smallCarPlayer) {
+      try {
+        smallCarPlayer = prepareSmallCar(smallCarGltf, HD_PLAYER_PAINT[typeId]);
+      } catch (err) {
+        console.warn('[IZK] could not prepare', SMALL_CAR.id, err);
+        smallCarGltf = null;
+      }
+    }
+    if (smallCarPlayer) return smallCarPlayer;
+  }
   const id = PLAYER_MODEL[typeId];
   const rec = id && loaded.get(id);
   if (!rec) {

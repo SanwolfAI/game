@@ -45,7 +45,8 @@ const PRESS_ACTIONS = {
   Period: 'indRight',
   KeyK: 'hazard',
   KeyM: 'map',
-  KeyU: 'mute'
+  KeyU: 'mute',
+  KeyO: 'doors'
 };
 
 export const WHEEL_LOCK_DEG = 300; // ±300° = 600° lock-to-lock (quick rack, less winding)

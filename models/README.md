@@ -15,3 +15,7 @@ All three supplied models are CC BY 4.0. Keep their original `license.txt` files
 - Toyota HiAce 2004 — Abdelrahman Elbaqsawi: https://sketchfab.com/3d-models/toyota-hiace-2004-0b7aa3f313e5469f83d6bf03a88299d1
 
 CC BY 4.0 requires attribution. The game must make these credits accessible to players.
+
+Also in `src/assets/vehicles/` (shipped as the original GLB, no ZIP step):
+
+- `small-car.glb` — "Low Poly Small car" by scailman, CC BY 4.0: https://sketchfab.com/3d-models/low-poly-small-car-ebe7c5e98a7448b5abb2eaf0cb22b766 (licence in `small-car-license.txt`; see CREDITS.md)
