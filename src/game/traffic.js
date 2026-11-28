@@ -1226,7 +1226,7 @@ export class Traffic {
       const bucket = this.buckets[b];
       const parts = this.meshes[b];
       const hd = this.hd[b];
-      if (hd) hd.ni = hd.fi = 0;
+      if (hd) hd.ni = hd.fi = hd.wi = 0;
       for (let i = 0; i < bucket.length; i++) {
         const car = bucket[i];
         let cx;
@@ -1364,14 +1364,17 @@ export class Traffic {
           if (nd2 < hd.near2 && nd2 <= hdCut2) {
             hd.hi.setMatrixAt(hd.ni, this.matrix);
             hd.hi.setColorAt(hd.ni, car.paint);
-            this.#wheels(b, hd.ni, car, cx, cz);
+            this.#wheels(b, hd.wi++, car, cx, cz);
             pn = pushPlates(this.plates, pn, this.matrix, hd, car.id);
             hd.ni++;
           } else {
             hd.lo.setMatrixAt(hd.fi, this.matrix);
             hd.lo.setColorAt(hd.fi, car.paint);
             hd.fi++;
-            car.wx = NaN;
+            // light body, but still real rolling wheels within 75 m so cars
+            // don't look dragged along the road (28 Nov 2026, Sandile)
+            if (nd2 < hd.near2) this.#wheels(b, hd.wi++, car, cx, cz);
+            else car.wx = NaN;
           }
           if (night) {
             this._lm = this._lm || new THREE.Matrix4();
@@ -1415,7 +1418,7 @@ export class Traffic {
         parts[pi].instanceMatrix.needsUpdate = true;
       }
       const wm = this.wheelMeshes[b];
-      wm.count = (hd ? hd.ni : bucket.length) * 4;
+      wm.count = (hd ? hd.wi : bucket.length) * 4;
       wm.instanceMatrix.needsUpdate = true;
       if (hd) {
         for (const m of hd.always) {

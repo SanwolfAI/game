@@ -245,19 +245,28 @@ export function crashSound(intensity = 0.5, dist = 0) {
 }
 
 // Thunder: low rolling noise, delayed/quieter with distance (0..1 near..far).
+const thunderBufs = [null, null, null];
 export function thunderSound(far = 0.5) {
   const audio = context();
   if (!audio || muted || audio.state === 'suspended') return;
   const t = audio.currentTime + far * 2.5;
-  const len = 2.8 + far * 1.5;
-  const buf = audio.createBuffer(1, Math.floor(audio.sampleRate * len), audio.sampleRate);
-  const d = buf.getChannelData(0);
-  let v = 0;
-  for (let i = 0; i < d.length; i++) {
-    const f = i / d.length;
-    v = v * 0.985 + (Math.random() * 2 - 1) * 0.15; // brown-ish noise
-    const env = Math.min(1, f * 18) * Math.pow(1 - f, 1.4) * (0.7 + 0.3 * Math.sin(f * 23 + Math.random()));
-    d[i] = v * env * 3;
+  // Build each thunder roll once and reuse it: making a fresh 4 s buffer on
+  // every bolt stalled budget phones during storms (28 Nov 2026). Low rate:
+  // thunder is all bass, so 16 kHz sounds the same at a third of the work.
+  const kind = far < 0.34 ? 0 : far < 0.67 ? 1 : 2;
+  let buf = thunderBufs[kind];
+  if (!buf) {
+    const rate = 16000;
+    const len = 2.8 + (kind * 0.33 + 0.17) * 1.5;
+    buf = thunderBufs[kind] = audio.createBuffer(1, Math.floor(rate * len), rate);
+    const d = buf.getChannelData(0);
+    let v = 0;
+    for (let i = 0; i < d.length; i++) {
+      const f = i / d.length;
+      v = v * 0.985 + (Math.random() * 2 - 1) * 0.15; // brown-ish noise
+      const env = Math.min(1, f * 18) * Math.pow(1 - f, 1.4) * (0.7 + 0.3 * Math.sin(f * 23 + Math.random()));
+      d[i] = v * env * 3;
+    }
   }
   const src = audio.createBufferSource();
   src.buffer = buf;
@@ -277,7 +286,7 @@ export function setRainLevel(level) {
   if (!audio || audio.state === 'suspended') return;
   if (!rain) {
     if (level < 0.02) return;
-    const buf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const buf = audio.createBuffer(1, 16000 * 2, 16000); // hiss loop at 16 kHz: less to build
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.004 ? 2.5 : 1);
     const src = audio.createBufferSource();
