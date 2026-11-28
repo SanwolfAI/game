@@ -821,6 +821,7 @@ void main(){
       hud.toast('No room to get out here', 1.6);
       return;
     }
+    vehicle.doorFor(ex, ez, 1.4); // the door on that side swings open and shut
     player.placeAt(ex, ez, vehicle.yaw + Math.PI / 2, vehicle.y);
     player.group.visible = true;
     vehicle.speed = 0;
@@ -833,6 +834,9 @@ void main(){
   // ---- on foot: one context ACTION button (touch) / F or E (keyboard) ----
   // Enter car / Start lesson / Talk / Pay / Board taxi, from what is nearby.
   const actEl = document.getElementById('t-act');
+  // Doors button (drawer): only for a car with opening doors (HD small car)
+  const doorsEl = document.getElementById('t-doors');
+  let doorsShown = null;
   let actKind = '';
   let actLabel = '';
   let actT = 0;
@@ -916,6 +920,7 @@ void main(){
       hud.toast('Walk closer to the vehicle', 1.4);
       return;
     }
+    vehicle.doorFor(player.x, player.z, 1.1);
     inVehicle = true;
     player.group.visible = false;
     camSnap = true;
@@ -1016,7 +1021,8 @@ void main(){
     const mode = schoolCam ? CAM_MODES[3] : rideNow ? RIDE_CAM : inVehicle ? CAM_MODES[camMode] : CAM_MODES[0];
     const inCar = inVehicle && !!mode.local;
     cockpit.visible = inVehicle && !!mode.cockpit;
-    if (vehicle.mesh) vehicle.mesh.visible = !cockpit.visible;
+    // a car with its own modelled interior (HD small car) stays drawn inside
+    if (vehicle.mesh) vehicle.mesh.visible = !cockpit.visible || !!vehicle.mesh.userData.cockpit;
     if (cockpit.visible) updateCockpit(cockpit, vehicle.steer || 0, vehicle);
     setNear(inCar ? mode.near : 1.0);
     if (inCar) {
@@ -1530,6 +1536,10 @@ void main(){
       const name = vehicle.cycleType();
       hud.toast(`Now driving a ${name}`, 2);
     }
+    if (input.takePressed('doors')) {
+      const r = vehicle.toggleDoors();
+      hud.toast(r === null ? (vehicle.parts ? 'Stop the car to open the doors' : 'This car has no opening doors') : r ? 'Doors open' : 'Doors closed', 1.2);
+    }
     if (input.takePressed('interact')) {
       unlockAudio();
       if (inVehicle) exitVehicle();
@@ -1562,6 +1572,11 @@ void main(){
     }
     // the clock runs x4 too while fast-forwarding a taxi ride
     gameClock.scale = baseClockScale * (riding() ? ride.ff : 1);
+    vehicle.animateParts(dt, weather.cur.rain);
+    if (doorsEl && doorsShown !== !!vehicle.parts) {
+      doorsShown = !!vehicle.parts;
+      doorsEl.classList.toggle('none', !doorsShown);
+    }
     hud.updateGear?.(inVehicle ? input.gear : '');
     updateCamera(dt, !cameraReady || camSnap);
     if (shake > 0.01) {

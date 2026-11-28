@@ -66,6 +66,9 @@ export class Vehicle {
     const model = playerCarModel(id);
     this.mesh = model || buildVehicleMesh(id);
     this.group.add(this.mesh);
+    // working parts (doors, steering wheel, wipers) on the HD small car
+    this.parts = (model && model.userData.parts) || null;
+    if (this.parts) this.parts.closeAll();
     if (model) {
       const sz = model.userData.size;
       this.lights.layout({ length: sz.z, width: sz.x, lamps: model.userData.lamps });
@@ -300,6 +303,30 @@ export class Vehicle {
       this.speed *= -0.18;
       this.lateral *= 0.3;
     }
+  }
+
+  // Doors, steering wheel and wipers (smallCar.js). Runs every frame, also
+  // while the player is on foot so doors finish swinging after getting out.
+  // rain: weather rain amount 0..1. Doors close by themselves once driving.
+  animateParts(dt, rain) {
+    const p = this.parts;
+    if (!p) return;
+    if (this.speedKmh >= 1 && p.anyDoorOpen) p.closeAll();
+    p.update(dt, this.steer, rain);
+  }
+
+  // Doors button: true = opened, false = closed, null = can't (moving / none)
+  toggleDoors() {
+    if (!this.parts || this.speedKmh >= 1) return null;
+    return this.parts.toggleDoors();
+  }
+
+  // Getting in or out at (x, z): swing open the front door on that side and
+  // shut it again a moment later. Only when stopped.
+  doorFor(x, z, closeAfter) {
+    if (!this.parts || this.speedKmh >= 1) return;
+    const side = (x - this.x) * Math.cos(this.yaw) - (z - this.z) * Math.sin(this.yaw) >= 0 ? 1 : -1;
+    this.parts.openDoor(side, closeAfter);
   }
 
   cycleLights() {

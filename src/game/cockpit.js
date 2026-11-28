@@ -990,8 +990,14 @@ export function buildCockpit() {
   const generic = buildGeneric();
   const e30 = buildE30();
   e30.visible = false;
-  g.add(generic, e30);
-  g.userData.variants = { generic, gusheshe: e30 };
+  // a car whose model carries its own interior (smallCar.js): no cockpit
+  // geometry, the car itself stays visible; eye and mirrors come from the model
+  const own = new THREE.Group();
+  own.name = 'cockpit-own';
+  own.visible = false;
+  own.userData.hideInMirror = [];
+  g.add(generic, e30, own);
+  g.userData.variants = { generic, gusheshe: e30, own };
   g.userData.active = generic;
   Object.assign(g.userData, pick(generic));
   return g;
@@ -1006,7 +1012,18 @@ const paintRe = /carpaint|paint|body/i;
 export function updateCockpit(cockpit, steer, vehicle = null) {
   const cu = cockpit.userData;
   if (cu.variants && vehicle) {
-    const want = cu.variants[vehicle.typeId] || cu.variants.generic;
+    const spec = vehicle.mesh && vehicle.mesh.userData.cockpit;
+    const own = cu.variants.own;
+    if (spec && own && own.userData.spec !== spec) {
+      const ou = own.userData;
+      ou.spec = spec;
+      ou.eye = spec.eye;
+      ou.mirror = spec.mirror;
+      ou.fixedLift = spec.fixedLift;
+      ou.hub = spec.hub || null;
+      if (cu.active === own) Object.assign(cu, pick(own));
+    }
+    const want = spec && own ? own : cu.variants[vehicle.typeId] || cu.variants.generic;
     if (want !== cu.active) {
       cu.active.visible = false;
       want.visible = true;
