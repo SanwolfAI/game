@@ -19,7 +19,7 @@ export const ACHIEVEMENTS = [
   { id: 'beach', name: 'Beach run', how: 'Drive along the beachfront (North Beach)', pay: 250 },
   { id: 'taxi5', name: 'Taxi boss', how: 'Finish 5 taxi fares', pay: 500 },
   { id: 'look', name: 'New look', how: 'Buy paint or rims in the garage', pay: 100 },
-  { id: 'week', name: 'Daily driver', how: 'Collect the daily reward 7 days in a row', pay: 500 }
+  { id: 'week', name: 'Daily driver', how: 'Collect the daily reward 7 days in a row (front page)', pay: 500 }
 ];
 
 function dayKey(d = new Date()) {
@@ -158,20 +158,13 @@ export class Rewards {
   }
 }
 
-// ---- the rewards screen (daily calendar + achievement list) ----
+// ---- the achievements screen (the daily reward is on the front page) ----
 export function rewardsScreen(rw, onClose) {
   const root = el('div', 'izk-screen izk-rewards');
   root.style.display = 'none';
   document.body.appendChild(root);
   const render = () => {
-    const d = rw.dailyState();
-    const cur = d.ready ? d.day : ((d.day - 1) % 7) + 1;
-    let cal = '';
-    for (let i = 1; i <= 7; i++) {
-      const done = d.ready ? i < cur : i <= cur;
-      const now = d.ready && i === cur;
-      cal += `<div class="izk-day${done ? ' done' : ''}${now ? ' now' : ''}${i === 7 ? ' big' : ''}"><small>Day ${i}</small><b>${rand(DAILY[i - 1])}</b>${done ? '<i>✓</i>' : ''}</div>`;
-    }
+    // the daily reward moved to the front page (30-day cycle, src/ui/front/daily.js)
     let ach = '';
     let n = 0;
     for (const a of ACHIEVEMENTS) {
@@ -180,19 +173,12 @@ export function rewardsScreen(rw, onClose) {
       ach += `<div class="izk-ach${got ? ' got' : ''}"><span class="izk-ach-ico">${got ? '★' : '☆'}</span><div><b>${a.name}</b><small>${a.how}</small></div><em>${rand(a.pay)}</em></div>`;
     }
     root.innerHTML = `<div class="izk-card wide">
-      <div class="izk-ghead"><b>Rewards</b><span>${n} / ${ACHIEVEMENTS.length} done</span></div>
-      <div class="izk-gsub">Come back every day. Day 7 pays the most.</div>
-      <div class="izk-cal">${cal}</div>
-      <div class="izk-grow">${d.ready ? `<button class="izk-btn izk-claim">Collect ${rand(d.amount)}</button>` : '<button class="izk-btn" disabled>Collected today. Come back tomorrow</button>'}</div>
+      <div class="izk-ghead"><b>Achievements</b><span>${n} / ${ACHIEVEMENTS.length} done</span></div>
+      <div class="izk-gsub">Daily reward: Main menu, Daily Reward.</div>
       <div class="izk-stats">Driven: ${rw.s.km.toFixed(1)} km · Top speed: ${Math.round(rw.s.maxKmh)} km/h</div>
       <div class="izk-achs">${ach}</div>
       <div class="izk-grow"><button class="izk-btn ghost izk-rclose">Close</button></div>
     </div>`;
-    root.querySelector('.izk-claim')?.addEventListener('click', () => {
-      const got = rw.claimDaily();
-      if (got) rw.toast?.(`+${rand(got)} daily reward`, 2);
-      render();
-    });
     root.querySelector('.izk-rclose').addEventListener('click', () => {
       haptic.tap();
       root.style.display = 'none';

@@ -83,9 +83,16 @@ export function setControlMode(mode) {
   if (input && mode !== 'tilt') input.wheelHeld = false;
 }
 
+// The left / right buttons exist from the start (not only once the game has
+// booted) so Settings > Controls > Edit layout can place them on the menu.
+export function ensureSteerButtons() {
+  if (!btns) makeButtons();
+  return btns;
+}
+
 function makeButtons() {
   const touch = document.getElementById('touch');
-  if (!touch) return;
+  if (!touch || btns) return;
   btns = el('div', '', '');
   btns.id = 'izk-steer-btns';
   const left = el('div', 'izk-sbtn', '<svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>');
@@ -152,7 +159,7 @@ function preUpdate(dt) {
 
 export function setupControls(inp) {
   input = inp;
-  makeButtons();
+  makeButtons(); // no-op when Edit layout already made them
   const orig = input.update.bind(input);
   input.update = (dt, speed) => {
     try {

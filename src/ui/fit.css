@@ -43,15 +43,11 @@ html #bigmap-info { bottom: calc(12px + var(--hud-b)); }
 html #ride-bar { bottom: calc(12px + var(--hud-b)); }
 html #menu { padding: var(--sa-t) var(--sa-r) var(--sa-b) var(--sa-l); }
 
-/* Loading screen: the app icon above the title. */
-html #loading::before {
-  content: "";
-  width: clamp(84px, 26vmin, 200px);
-  height: clamp(84px, 26vmin, 200px);
-  border-radius: 22%;
-  background: #0d1620 url("../assets/icons/icon-512.png") center / cover no-repeat;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
-}
+/* Loading screen: no app icon (28 Nov 2026: the gusheshe logo flashed at
+   start). Until the front page draws, only the plain IZK dark blue shows,
+   the same #0D1620 as the Android start-up screen and the WebView. */
+html.izk-boot #loading { background: #0d1620; transition: none; }
+html.izk-boot #loading > * { visibility: hidden; }
 @media (max-height: 380px) {
   html #loading { gap: 8px; }
   html #loading h1 { font-size: clamp(26px, 7vmin, 44px); }

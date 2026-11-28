@@ -1,19 +1,22 @@
-// Mobile polish (25 Nov 2026): title screen + loading tips, steering choice
-// (wheel / buttons / tilt), first-time tutorial, garage (paint + rims),
-// daily reward + achievements, vibration, settings, pause-menu shortcuts.
+// Mobile polish (25 Nov 2026): steering choice (wheel / buttons / tilt),
+// first-time tutorial, achievements, vibration, pause-menu shortcuts.
+// 28 Nov 2026: the title screen, garage, daily reward and settings moved to
+// the front page (src/ui/front); menus no longer show the live city behind.
 //
 // Loaded from index.html BEFORE main.js so the title shows at once, and it
 // only talks to the game through window.__izk once the game has booted:
 // nothing in main.js depends on it, so if anything here fails the game still
 // runs as before.
-import { prefs, setPref } from './prefs.js';
+import { prefs } from './prefs.js';
 import { haptic } from './haptics.js';
 import { setupControls } from './controls.js';
-import { TitleScreen } from './title.js';
-import { Garage, applyLook } from './garage.js';
+import { applyLook } from './garage.js';
 import { Rewards, rewardsScreen } from './rewards.js';
-import { settingsScreen } from './settings.js';
 import { Tutorial } from './tutorial.js';
+// the front page and its menus (28 Nov 2026) replace the old title screen,
+// garage and settings popups; this file keeps the in-game hooks
+import { front, frontOn, hookWorld, frame as frontFrame, crash as frontCrash, setTutorialHook } from '../front/index.js';
+import { applyLayout } from '../front/layout.js';
 import { registerDialog } from '../dialogs.js';
 import { toXZ } from '../../core/geo.js';
 import { MABHIDA } from '../../world/landmarks.js';
@@ -21,88 +24,13 @@ import { perfPass } from '../../world/perfPass.js';
 import { applyPerfPrefs } from './perfPrefs.js';
 
 const qs = new URLSearchParams(location.search);
-// automated rigs (other agents' screenshots and physics checks) start straight
-// in the game unless they ask for the title with ?title=1
-const robot = navigator.webdriver && qs.get('title') !== '1';
-const skipTitle = robot || prefs().titleSkip || qs.get('notitle') === '1';
-
-let hasSave = false;
-try {
-  hasSave = !!localStorage.getItem('izk-save-v1');
-} catch {}
+const robot = navigator.webdriver && qs.get('front') !== '1' && qs.get('title') !== '1';
 
 let z = null; // window.__izk once booted
-let title = null;
-let garage = null;
 let rewards = null;
 let rwScreen = null;
-let settings = null;
 let tutorial = null;
-let orbit = null; // { r, h, speed, a } while a screen shows the car
-let camOwned = false;
-let story = null;
 let farCull = null;
-
-function story0() {
-  const s = window.__izk && window.__izk.story;
-  return s && ['journal', 'open', 'show', 'start'].some((k) => typeof s[k] === 'function') ? s : null;
-}
-
-function anyScreenOpen() {
-  return (title && title.isOpen) || (garage && garage.isOpen) || (rwScreen && rwScreen.isOpen) || (settings && settings.isOpen);
-}
-
-function backToTitleOrGame() {
-  if (title && title.isOpen) {
-    orbit = { r: 8.5, h: 2.6, speed: 0.12, a: orbit ? orbit.a : 0.6 };
-    title.setDot(rewards && rewards.dailyState().ready);
-    return;
-  }
-  if (!anyScreenOpen()) stopOrbit();
-}
-
-function stopOrbit() {
-  orbit = null;
-  if (camOwned) {
-    window.__izkCam = null;
-    camOwned = false;
-  }
-}
-
-// slow orbit around the car (title, garage) using main.js's camera override
-let lastT = performance.now();
-function orbitLoop() {
-  requestAnimationFrame(orbitLoop);
-  const now = performance.now();
-  const dt = Math.min(0.1, (now - lastT) / 1000);
-  lastT = now;
-  if (!orbit || !z) return;
-  if (window.__izkCam && !camOwned) return; // a test rig owns the camera
-  const st = z.state ? z.state() : { inVehicle: true };
-  const target = orbit.car || st.inVehicle || !z.player ? z.vehicle.group.position : z.player.group.position;
-  orbit.a += dt * orbit.speed;
-  const cx = target.x + Math.sin(orbit.a) * orbit.r;
-  const cz = target.z + Math.cos(orbit.a) * orbit.r;
-  let cy = target.y + orbit.h;
-  try {
-    cy = Math.max(cy, z.hf.heightAt(cx, cz) + 1.2);
-  } catch {}
-  window.__izkCam = { pos: [cx, cy, cz], look: [target.x, target.y + (orbit.lookY ?? 0.8), target.z] };
-  camOwned = true;
-}
-
-function openGarage(fromGame) {
-  if (title && title.isOpen) title.root.classList.add('dim');
-  orbit = { r: 5.6, h: 1.5, speed: 0.22, a: orbit ? orbit.a : 0.9, car: true, lookY: 0.55 };
-  garage.open();
-  garage.fromGame = fromGame;
-}
-
-function startPlay() {
-  if (title) title.hide();
-  stopOrbit();
-  if (!prefs().tutorialDone && tutorial) setTimeout(() => tutorial.start(), 500);
-}
 
 function makeScreens() {
   const fares = z.fares;
@@ -119,32 +47,9 @@ function makeScreens() {
       { id: 'beach', x: bx, z: bz, r: 220 }
     ];
   } catch {}
-  const pay = (n) => {
-    if (!fares || wallet.r < n) return false;
-    wallet.r -= n;
-    saveW();
-    showW();
-    return true;
-  };
-  garage = new Garage({
-    getWallet: () => wallet.r || 0,
-    pay,
-    onBuy: () => rewards.unlock('look'),
-    onClose: () => {
-      refreshCockpitPaint();
-      if (title && title.isOpen) title.root.classList.remove('dim');
-      backToTitleOrGame();
-    }
-  });
-  rwScreen = rewardsScreen(rewards, () => backToTitleOrGame());
-  settings = settingsScreen({
-    input: z.vehicle.input,
-    onClose: () => backToTitleOrGame(),
-    onTutorial: () => {
-      if (title && title.isOpen) startPlay();
-      else setTimeout(() => tutorial.start(), 300);
-    }
-  });
+  // achievements list (the daily reward is on the front page now); closing
+  // it goes back to the pause menu, the world stays paused
+  rwScreen = rewardsScreen(rewards, () => document.getElementById('menu')?.classList.add('open'));
   tutorial = new Tutorial({
     getState: tutState,
     pay: (n) => {
@@ -153,7 +58,8 @@ function makeScreens() {
       showW();
     }
   });
-  for (const s of [garage.root, rwScreen.root, settings.root]) registerDialog(s, { keepParent: true });
+  registerDialog(rwScreen.root, { keepParent: true });
+  setTutorialHook(() => setTimeout(() => tutorial.start(), 300));
 }
 
 // ---- per-frame hook (runs inside the game's own frame, never while paused)
@@ -169,6 +75,7 @@ let nightT = 0;
 let night = false;
 function perFrame(dt) {
   if (farCull) farCull.update(dt);
+  frontFrame(dt);
   const v = z.vehicle;
   const input = v.input;
   const st = z.state();
@@ -211,6 +118,7 @@ function onCrash(impact) {
   crashCd = now;
   haptic.crash(impact);
   rewards && rewards.crashed();
+  frontCrash(impact);
 }
 
 function hookGame() {
@@ -241,56 +149,52 @@ function hookGame() {
   };
 }
 
-// pause menu: Garage / Rewards / Settings / Main menu next to Resume
+// pause menu: Tune / Achievements / Settings / Main menu next to Resume.
+// They open over the paused game (it stays paused); Back returns here.
 function extendPauseMenu() {
   const panel = document.querySelector('#menu .panel');
   const resume = document.getElementById('m-resume');
   if (!panel || !resume || panel.querySelector('.izk-pm')) return;
   const box = document.createElement('div');
   box.className = 'izk-pm';
-  box.innerHTML = '<button type="button" data-k="garage">Garage</button><button type="button" data-k="rewards">Rewards</button><button type="button" data-k="settings">Settings</button><button type="button" data-k="title">Main menu</button>';
+  box.innerHTML = '<button type="button" data-k="tune">Tune</button><button type="button" data-k="rewards">Achievements</button><button type="button" data-k="settings">Settings</button><button type="button" data-k="title">Main menu</button>';
   resume.after(box);
   box.addEventListener('click', (e) => {
     const k = e.target && e.target.dataset && e.target.dataset.k;
     if (!k) return;
     haptic.tap();
-    resume.click(); // close the pause menu the game's own way (unpauses)
-    if (k === 'garage') openGarage(true);
-    else if (k === 'rewards') rwScreen.open();
-    else if (k === 'settings') settings.open();
-    else if (k === 'title') {
-      title.show();
-      title.ready({ story: story0(), dailyReady: rewards.dailyState().ready });
-      backToTitleOrGame();
+    if (k === 'rewards') {
+      document.getElementById('menu')?.classList.remove('open');
+      rwScreen.open();
+      return;
     }
+    if (!frontOn) {
+      // test rigs without the front page: the old behaviour (resume)
+      resume.click();
+      return;
+    }
+    if (k === 'tune') front.openFromGame('tune');
+    else if (k === 'settings') front.openFromGame('settings');
+    else if (k === 'title') front.openMenu('home');
   });
 }
 
-// the cockpit bonnet copies the car's paint once; ask it to copy again
-function refreshCockpitPaint() {
-  try {
-    z.scene.traverse((o) => {
-      if (o.userData && o.userData.paint && 'paintDone' in o.userData) o.userData.paintDone = false;
-    });
-  } catch {}
-}
-
-// a Garage icon in the in-game drawer (next to map, camera, settings)
+// a Tune icon in the in-game drawer (next to map, camera, settings)
 function addDrawerButton() {
   const grid = document.querySelector('#t-drawer .dr-grid');
-  if (!grid || document.getElementById('t-garage')) return;
+  if (!grid || document.getElementById('t-garage') || !frontOn) return;
   const b = document.createElement('div');
   b.className = 'tbtn small';
   b.id = 't-garage';
-  b.setAttribute('aria-label', 'Garage: paint and rims');
+  b.setAttribute('aria-label', 'Tune: upgrades and paint');
   b.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="M3 21v-9l9-6 9 6v9"/><path d="M7 21v-6h10v6"/><path d="M7 18h10"/></svg>';
   grid.appendChild(b);
   b.addEventListener('pointerup', (e) => {
     e.preventDefault();
     haptic.tap();
-    const menu = document.getElementById('t-menu');
-    if (menu && menu.classList.contains('open')) menu.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    openGarage(true);
+    // pause the game the same way the pause menu does, then open Tune
+    document.getElementById('t-pause')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    front.openFromGame('tune');
   });
 }
 
@@ -298,7 +202,7 @@ function onBooted() {
   z = window.__izk;
   if (!z || !z.vehicle || !z.vehicle.input) return;
   try {
-    applyLook(); // saved paint / rims
+    applyLook(); // saved paint / rims (gusheshe)
   } catch {}
   try {
     const pp = perfPass(z);
@@ -312,63 +216,24 @@ function onBooted() {
     applyPerfPrefs(); // Mirrors on/off, FPS counter
   } catch {}
   hookGame();
+  try {
+    hookWorld(); // tune, paint, owned cars (front page)
+  } catch (err) {
+    console.warn('[IZK] front hooks', err);
+  }
+  applyLayout();
   extendPauseMenu();
   addDrawerButton();
-  orbitLoop();
-  window.__izk.polish = { title, garage, rewards, settings, tutorial, rwScreen, openGarage, startPlay };
-  if (title) {
-    story = story0();
-    const d = rewards.dailyState();
-    title.ready({ story, dailyReady: d.ready });
-    orbit = { r: 8.5, h: 2.6, speed: 0.12, a: 0.6 };
-    if (d.ready && !robot) setTimeout(() => rwScreen.open(), 700); // daily reward pops up on launch
-    // the story agent may add its hook a little later: keep checking while the title shows
-    const iv = setInterval(() => {
-      if (!title.isOpen) return clearInterval(iv);
-      const s = story0();
-      if (s && !story) {
-        story = s;
-        title.ready({ story, dailyReady: rewards.dailyState().ready });
-      }
-    }, 1000);
-  } else if (!prefs().tutorialDone && !robot) setTimeout(() => tutorial.start(), 1500);
+  window.__izk.polish = { rewards, tutorial, rwScreen, front };
+  if (!prefs().tutorialDone && !robot) setTimeout(() => tutorial.start(), 1500);
 }
 
-function onStory() {
-  const s = story0();
-  if (!s) return;
-  startPlay();
-  try {
-    // story mode's own hook (src/story/story.js): the journal lists the chapters
-    const fn = s.journal || s.open || s.show || s.start;
-    setTimeout(() => fn.call(s), 450);
-  } catch (err) {
-    console.warn('[IZK] story', err);
-  }
-}
-
-// ---- start: title at once, then wait for the game ----
-if (!skipTitle) {
-  title = new TitleScreen({
-    hasSave,
-    onPlay: () => startPlay(),
-    onGarage: () => garage && openGarage(false),
-    onSettings: () => settings && settings.open(),
-    onRewards: () => rwScreen && rwScreen.open(),
-    onStory
-  });
-  registerDialog(title.root, { keepParent: true });
-}
-window.__izkTitle = {
-  close: () => title && title.isOpen && startPlay()
-};
 (function wait() {
   if (window.__izkBooted) {
     try {
       onBooted();
     } catch (err) {
       console.warn('[IZK] polish not started', err);
-      if (title) title.hide();
     }
     return;
   }

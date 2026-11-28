@@ -11,8 +11,16 @@
     <link rel="manifest" href="./src/manifest.webmanifest" />
     <link rel="stylesheet" href="./src/ui/fit.css" />
     <link rel="stylesheet" href="./src/ui/polish/polish.css" />
+    <link rel="stylesheet" href="./src/ui/front/front.css" />
     <link rel="stylesheet" href="./src/ui/rides.css" />
     <script src="./src/ui/fit.js" defer></script>
+    <script>
+      // Start-up shows ONE screen (28 Nov 2026): plain IZK dark blue, the same
+      // colour as the Android start-up screen (@color/izk_bg #0D1620), until
+      // the front page draws. The old loading text only shows if the game
+      // starts without the front page or fails.
+      document.documentElement.classList.add('izk-boot');
+    </script>
     <style>
       :root {
         --ink: #f4f7fa;
@@ -625,7 +633,7 @@
            of the left thumb while it steers: left / hazard / right (24 Nov
            2026, Bheko: "put indicators down for fast access"). 52 px targets,
            clear of the wheel, the speed number, R/N/D, pedals and mirrors. */
-        #t-signals { left: calc(var(--sl) + 132px); top: auto; bottom: var(--e); gap: 8px; }
+        #t-signals { left: calc(var(--sl) + 162px); top: auto; bottom: var(--e); gap: 8px; }
         #touch #t-signals .tbtn { width: 52px; height: 52px; border-radius: 14px; }
         #touch #t-signals .ico { width: 26px; height: 26px; }
         #touch .tbtn.small#t-menu { position: absolute; right: var(--sr); top: var(--e); left: auto; width: 44px; height: 44px; border-radius: 12px; z-index: 3; }
@@ -633,7 +641,8 @@
         #touch #t-menu.open .m-close { display: block; }
         #touch .tbtn.small#t-menu.open { background: #ffcf5c; border-color: #ffe08a; color: #17202a; }
         #touch #t-menu.open .ico { filter: none; }
-        #t-wheel { left: var(--sl); bottom: var(--e); width: 120px; height: 120px; }
+        /* bigger wheel by default (28 Nov 2026, Sandile); Settings > Controls > Edit layout resizes it */
+        #t-wheel { left: var(--sl); bottom: var(--e); width: 150px; height: 150px; }
         #t-wheel.honk #t-wheel-inner svg { filter: drop-shadow(0 0 10px rgba(255, 207, 92, 0.9)); }
         #t-gas { right: var(--sr); bottom: var(--e); width: 54px; height: 108px; }
         #t-brake { right: calc(var(--sr) + 62px); bottom: var(--e); width: 70px; height: 84px; }
@@ -836,6 +845,7 @@
         window.__izkBooted = false;
         function show(msg) {
           if (!status || window.__izkBooted) return;
+          document.documentElement.classList.remove('izk-boot');
           status.textContent = 'Failed: ' + msg;
           status.style.color = '#ffb4a8';
           status.style.whiteSpace = 'normal';
@@ -857,14 +867,15 @@
         });
         // Watchdog: if main.js never started (module not supported / import failed).
         setTimeout(function () {
-          if (!window.__izkStarted) show('game modules did not start. This WebView may be too old (needs ES modules) or a script failed to load.');
+          // __izkLoaded: main.js ran (the world itself waits for the front page)
+          if (!window.__izkStarted && !window.__izkLoaded) show('game modules did not start. This WebView may be too old (needs ES modules) or a script failed to load.');
         }, 20000);
       })();
     </script>
     <script nomodule>
       document.getElementById('load-status').textContent = 'Failed: this browser/WebView does not support ES modules. Please update Android System WebView or Chrome.';
     </script>
-    <!-- title screen, garage, rewards, settings, tutorial (src/ui/polish) -->
+    <!-- front page + menus (src/ui/front), tutorial and in-game hooks (src/ui/polish) -->
     <script type="module" src="./src/ui/polish/index.js"></script>
     <script type="module" src="./src/main.js"></script>
   </body>

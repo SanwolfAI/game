@@ -1,13 +1,43 @@
 import { createE30Engine, E30_IDLE, E30_REDLINE } from './engineE30.js';
 
 let ctx = null;
+// One output node for every sound, so Settings can set the volume (28 Nov
+// 2026, front page): 'all' = everything, 'engine' = engine and traffic hum.
+let out = null;
+const readVol = (k) => {
+  try {
+    const v = parseFloat(localStorage.getItem(k));
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  } catch {
+    return 1;
+  }
+};
+const vols = { all: readVol('izk-vol'), engine: readVol('izk-vol-engine') };
 
 function context() {
   if (ctx) return ctx;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   ctx = new AC();
+  out = ctx.createGain();
+  out.gain.value = muted ? 0 : vols.all;
+  out.connect(ctx.destination);
   return ctx;
+}
+const dest = (audio) => out || audio.destination;
+
+export function getVolume(kind = 'all') {
+  return vols[kind] ?? 1;
+}
+
+export function setVolume(kind, v) {
+  if (!(kind in vols)) return;
+  vols[kind] = Math.max(0, Math.min(1, Number(v) || 0));
+  try {
+    localStorage.setItem(kind === 'all' ? 'izk-vol' : 'izk-vol-engine', String(vols[kind]));
+  } catch {}
+  if (kind === 'all' && out) out.gain.setTargetAtTime(muted ? 0 : vols.all, ctx.currentTime, 0.05);
+  if (kind === 'engine' && engine) engine.master.gain.setTargetAtTime(vols.engine, engine.audio.currentTime, 0.05);
 }
 
 export function honk() {
@@ -24,7 +54,7 @@ export function honk() {
     gain.gain.exponentialRampToValueAtTime(0.1, t + 0.02);
     gain.gain.setValueAtTime(0.1, t + 0.28);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-    osc.connect(gain).connect(audio.destination);
+    osc.connect(gain).connect(dest(audio));
     osc.start(t);
     osc.stop(t + 0.44);
   }
@@ -56,7 +86,7 @@ export function tick(on = true) {
   osc.frequency.value = on ? 1900 : 1400;
   gain.gain.setValueAtTime(0.06, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
-  osc.connect(gain).connect(audio.destination);
+  osc.connect(gain).connect(dest(audio));
   osc.start(t);
   osc.stop(t + 0.03);
 }
@@ -96,8 +126,8 @@ function ensureEngine() {
   const audio = context();
   if (!audio || audio.state !== 'running') return null;
   const master = audio.createGain();
-  master.gain.value = muted ? 0 : 1;
-  master.connect(audio.destination);
+  master.gain.value = vols.engine;
+  master.connect(dest(audio));
   const player = makeVoice(audio, master, 'sawtooth', 'square');
   const traffic = [];
   for (let i = 0; i < 3; i++) traffic.push(makeVoice(audio, master, 'triangle', 'sawtooth'));
@@ -124,7 +154,7 @@ export function toggleMute() {
   } catch {
     /* ignore */
   }
-  if (engine) engine.master.gain.setTargetAtTime(muted ? 0 : 1, engine.audio.currentTime, 0.05);
+  if (out) out.gain.setTargetAtTime(muted ? 0 : vols.all, ctx.currentTime, 0.05);
   return muted;
 }
 
@@ -197,7 +227,7 @@ export function honkFar(dist = 10, pitch = 1, long = false) {
       gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
       gain.gain.setValueAtTime(vol, t0 + len - 0.1);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-      osc.connect(gain).connect(audio.destination);
+      osc.connect(gain).connect(dest(audio));
       osc.start(t0);
       osc.stop(t0 + len + 0.02);
     }
@@ -230,7 +260,7 @@ export function crashSound(intensity = 0.5, dist = 0) {
   lp.frequency.value = 1800 + intensity * 2500;
   const g = audio.createGain();
   g.gain.value = vol;
-  src.connect(lp).connect(g).connect(audio.destination);
+  src.connect(lp).connect(g).connect(dest(audio));
   src.start(t);
   const osc = audio.createOscillator();
   const og = audio.createGain();
@@ -239,7 +269,7 @@ export function crashSound(intensity = 0.5, dist = 0) {
   osc.frequency.exponentialRampToValueAtTime(38, t + 0.25);
   og.gain.setValueAtTime(vol * 1.4, t);
   og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-  osc.connect(og).connect(audio.destination);
+  osc.connect(og).connect(dest(audio));
   osc.start(t);
   osc.stop(t + 0.32);
 }
@@ -275,7 +305,7 @@ export function thunderSound(far = 0.5) {
   lp.frequency.value = 420 - far * 250;
   const g = audio.createGain();
   g.gain.value = 0.55 * (1 - far * 0.6);
-  src.connect(lp).connect(g).connect(audio.destination);
+  src.connect(lp).connect(g).connect(dest(audio));
   src.start(t);
 }
 
@@ -298,7 +328,7 @@ export function setRainLevel(level) {
     bp.Q.value = 0.5;
     const g = audio.createGain();
     g.gain.value = 0;
-    src.connect(bp).connect(g).connect(audio.destination);
+    src.connect(bp).connect(g).connect(dest(audio));
     src.start();
     rain = { g };
   }

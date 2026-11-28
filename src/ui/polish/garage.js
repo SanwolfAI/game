@@ -131,6 +131,20 @@ export function garageState() {
   return state;
 }
 
+// Tune screen (src/ui/front/tune.js) paints the gusheshe through this same
+// saved state, so the garage and Tune never disagree.
+export function ownsLook(kind, item) {
+  return owns(kind, item);
+}
+
+export function setLook({ paint, rims, own } = {}) {
+  if (own && !state.owned.includes(own)) state.owned.push(own);
+  if (paint) state.paint = paint;
+  if (rims) state.rims = rims;
+  save();
+  applyLook();
+}
+
 // ---- the garage screen ----
 export class Garage {
   constructor({ getWallet, pay, onBuy, onClose }) {
