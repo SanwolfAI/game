@@ -58,8 +58,8 @@ Status: ✅ Done · 🟡 In progress · ⬜ Not started
 
 | # | Step | Status |
 |---|------|--------|
-| 1 | **HD small player car.** Low Poly Small car by scailman (CC BY 4.0) as the HD player car. Draft PR open. | 🟡 In progress (draft PR) |
-| 2 | **JSON data split.** The map split into 58 small township files plus places, cars, missions and daily-reward files, so phones can load only what is nearby. Files and loader are in; the loader is off by default (see below). | 🟡 In progress 60% |
+| 1 | **HD small player car.** Low Poly Small car by scailman (CC BY 4.0) as the HD player car (in the Polo Vivo slot): opening doors, rolling and steering wheels, turning steering wheel, rain wipers, own interior. Merged (PR #25); not yet phone-tested. Next: move these parts onto a better-looking car (BMW E30). | ✅ Done 100% (looks upgrade next) |
+| 2 | **JSON data split.** The map split into 58 small township files plus places, cars, missions and daily-reward files, so phones can load only what is nearby. Files and loader are in; the loader is off by default (see below). Merged (PR #24). Still to do: build/remove road meshes per township and stop loading the whole map at start. | 🟡 In progress 60% |
 | 3 | **Front page.** One screen at a time: garage with your car, Career (opens its own clean story-mode page), Missions, Testing Ground, Dealer (buy cars), Tune, Daily Reward, Settings. The city is only built when you start driving and is paused behind every menu. Plain start-up (no gusheshe logo flash). Draft PR open; not yet tested on a phone. | 🟡 In progress 85% (draft PR) |
 | 4 | **Missions.** Licence first (it locks the rest), then Mission 1 Uber driver, Mission 2 Truck driver, Mission 3 Minibus taxi driver, 100 levels each; Testing Ground with 100 levels; daily rewards. Level data in `src/data/missions/` and `src/data/rewards/`. In the front-page draft PR: mission menus, locks, level grids with stars, rewards and the 30-day daily reward work; every level is still a placeholder ("drive this distance in time"), the real quiz / yard / Uber / truck / taxi / cone logic is still to do. | 🟡 In progress 30% (draft PR) |
 | 5 | **Controls.** Bigger steering wheel by default, resize and drag the controls, choose wheel / buttons / tilt, all saved on the phone. Done in the front-page draft PR (Settings > Controls > Edit layout); not yet tested on a phone. | 🟡 In progress 80% (draft PR) |
@@ -74,7 +74,7 @@ Done:
   - `src/data/world/global.json`: the coastline (shared by all townships).
   - `src/data/townships/<id>.json`: each township's roads, rail, beaches, residential areas, place names and points of interest (biggest file about 390 KB, against 4.4 MB for the whole map). Put back together they equal `durban-game.json` exactly; `npm test` checks this.
   - `src/data/places/index.json`: 1,128 hospitals, clinics, schools, police and fire stations, malls, taxi ranks, fuel stations, train and bus stations. Still missing from the map data: pharmacies, banks/ATMs, car dealers, mechanics, car washes, tyre shops, post offices, churches, hotels, restaurants/shisanyamas/taverns, courts.
-  - `src/data/cars.json`: 274 cars (the 5 in the game, the HD small car marked "pending PR", and the 268-car SA catalogue) with make, model, type, model file, placeholder price, stats, paint colours, licence code and model credit.
+  - `src/data/cars.json`: 274 cars (the 5 in the game, the HD small car (merged in PR #25), and the 268-car SA catalogue) with make, model, type, model file, placeholder price, stats, paint colours, licence code and model credit.
   - `src/data/missions/` (licence, uber, truck, taxi, testing; 100 levels each) and `src/data/rewards/daily.json` (30-day cycle). Data only for now.
 - `src/world/streamer.js`: keeps the township you are in plus its neighbours loaded and drops far ones. **Off by default.** Turn it on with `?stream=1` in the address, or `localStorage.setItem('izk.stream', '1')`.
 
