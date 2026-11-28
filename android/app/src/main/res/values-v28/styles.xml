@@ -2,7 +2,7 @@
 <resources>
     <!-- Android 9+: draw into the notch / camera hole on the short edges (landscape sides). -->
     <style name="IZK" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowBackground">@color/izk_bg</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowContentOverlay">@null</item>

@@ -208,7 +208,15 @@ function prepareTraffic(gltf, src) {
   return { parts, size };
 }
 
-export async function loadCarModels() {
+// Loaded once per session: the front page's garage loads the cars first and
+// the world then reuses the same models (no second download / parse).
+let loading = null;
+export function loadCarModels() {
+  if (!loading) loading = loadCarModelsOnce();
+  return loading;
+}
+
+async function loadCarModelsOnce() {
   const loader = new GLTFLoader();
   await Promise.all(
     SOURCES.map(async (src) => {
@@ -227,13 +235,46 @@ export async function loadCarModels() {
 const HD_PLAYER_PAINT = { polo: 0x2f6fb5, hilux: 0xe8e6df, saps: 0xffffff };
 const hdPlayers = new Map();
 
+// Paint chosen in Tune (front page), per player car type: '#rrggbb' or null.
+const paintOverride = new Map();
+
+// Set the player's paint for a car type. glTF cars recolour their car-paint
+// material at once; the HD built-in cars bake paint into the mesh, so their
+// cached player model is dropped and rebuilt the next time it is asked for
+// (call vehicle.setType again to see it on the road).
+export function setPlayerPaint(typeId, hex) {
+  const prev = paintOverride.get(typeId) || null;
+  if (hex) paintOverride.set(typeId, hex);
+  else paintOverride.delete(typeId);
+  const id = PLAYER_MODEL[typeId];
+  const rec = id && loaded.get(id);
+  if (rec) {
+    if (rec.player) paintGltf(rec.player, hex);
+    return false;
+  }
+  if (prev !== (hex || null)) hdPlayers.delete(typeId);
+  return prev !== (hex || null);
+}
+
+function paintGltf(root, hex) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || !m.color || !/carpaint|paint|body/.test((m.name || '').toLowerCase())) continue;
+      if (!m.userData.izkTuneOrig) m.userData.izkTuneOrig = m.color.clone();
+      if (hex) m.color.set(hex);
+      else m.color.copy(m.userData.izkTuneOrig);
+    }
+  });
+}
+
 export function playerCarModel(typeId) {
   const id = PLAYER_MODEL[typeId];
   const rec = id && loaded.get(id);
   if (!rec) {
     // no glTF for this type: the HD built-in car (not the old boxes)
     if (!HD_PLAYER_PAINT[typeId]) return null;
-    if (!hdPlayers.has(typeId)) hdPlayers.set(typeId, hdPlayerModel(typeId, HD_PLAYER_PAINT[typeId]));
+    if (!hdPlayers.has(typeId)) hdPlayers.set(typeId, hdPlayerModel(typeId, paintOverride.get(typeId) || HD_PLAYER_PAINT[typeId]));
     return hdPlayers.get(typeId);
   }
   if (!rec.player) {
@@ -241,6 +282,7 @@ export function playerCarModel(typeId) {
       rec.player = preparePlayer(rec.gltf, rec.src);
       addPlayerPlates(rec.player, typeId === 'quantum');
       smoothPlayerPaint(rec.player);
+      if (paintOverride.has(typeId)) paintGltf(rec.player, paintOverride.get(typeId));
     } catch (err) {
       console.warn('[IZK] could not prepare', id, err);
       return null;

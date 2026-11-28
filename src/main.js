@@ -1147,7 +1147,9 @@ void main(){
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       saveNow();
-      menuEl?.classList.add('open'); // come back to the pause menu
+      // come back to the pause menu (not when a front-page menu is showing:
+      // the world is already paused there and the menu would sit on top)
+      if (!document.body.classList.contains('front-on')) menuEl?.classList.add('open');
       setPaused(true);
     }
   });
@@ -1704,6 +1706,23 @@ void main(){
     inVehicle = false;
     camSnap = true;
   };
+  // front page (src/ui/front): stop / restart the whole frame loop while a
+  // menu screen shows, and seat the player in the car for a mission level
+  window.__izk.pause = (on) => {
+    setPaused(!!on);
+    if (!on) lastT = performance.now();
+  };
+  window.__izk.isPaused = () => paused;
+  window.__izk.seatInCar = () => {
+    if (riding()) return false;
+    if (onBike) dismountBike();
+    if (!inVehicle) {
+      inVehicle = true;
+      player.group.visible = false;
+    }
+    camSnap = true;
+    return true;
+  };
   window.__izk.streetNow = () => {
     streetLifeDelay = 0;
     streetLifeAge = -1e9;
@@ -1726,11 +1745,26 @@ function formatSeasonTime(now) {
   return h < 6 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night';
 }
 
-main().then(() => {
-  window.__izkBooted = true;
-}).catch((err) => {
-  console.error(err);
-  if (window.__izkShowError) window.__izkShowError(err && err.message ? err.message : String(err));
-  setLoad(100, `Failed: ${err.message}`);
-  loadFill.style.background = '#ff6b57';
-});
+// The world is built only when play starts (28 Nov 2026, front page: menus
+// must not run or draw the city behind them, it made budget phones glitch).
+// The front page (src/ui/front) sets window.__izkDeferWorld before this file
+// runs and calls window.__izkStartWorld() on Play / Career / a mission. If the
+// front page did not load, the world starts at once as before.
+let worldStart = null;
+function startWorld() {
+  if (worldStart) return worldStart;
+  document.documentElement.classList.remove('izk-boot'); // show the loading text
+  worldStart = main().then(() => {
+    window.__izkBooted = true;
+  }).catch((err) => {
+    console.error(err);
+    if (window.__izkShowError) window.__izkShowError(err && err.message ? err.message : String(err));
+    setLoad(100, `Failed: ${err.message}`);
+    loadFill.style.background = '#ff6b57';
+    throw err;
+  });
+  return worldStart;
+}
+window.__izkStartWorld = startWorld;
+window.__izkLoaded = true;
+if (!window.__izkDeferWorld) startWorld().catch(() => {});
