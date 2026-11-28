@@ -1,0 +1,14 @@
+Model Information:
+* title:	Low Poly Small car
+* source:	https://sketchfab.com/3d-models/low-poly-small-car-ebe7c5e98a7448b5abb2eaf0cb22b766
+* author:	scailman (https://sketchfab.com/scailman)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+Credit:
+"Low Poly Small car" by scailman, CC BY 4.0, Sketchfab
+(https://sketchfab.com/3d-models/low-poly-small-car-ebe7c5e98a7448b5abb2eaf0cb22b766).
+Used unmodified as a file; in the game it is mirrored to right-hand drive,
+repainted, and given wipers (src/game/smallCar.js).

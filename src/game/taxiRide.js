@@ -169,7 +169,7 @@ export function laneGap(T, x, z, yaw, look = 30) {
 
 // a fresh copy of a game car (the shared GLB model is the player's own car)
 export function carMeshClone(type) {
-  const m = playerCarModel(type);
+  const m = playerCarModel(type, false);
   if (!m) return buildVehicleMesh(type);
   const wp = m.userData.wheelParts;
   delete m.userData.wheelParts;
