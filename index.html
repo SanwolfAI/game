@@ -441,6 +441,11 @@
       /* ---- Popups / dialogs: one top layer (src/ui/dialogs.js) ---- */
       #dialogs { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
       #dialogs > * { pointer-events: auto; }
+      /* the pause menu sits on top of every game popup (licence desk, house
+         picker, story...): those hide while it is open and come back after */
+      #menu { z-index: 1001; }
+      #menu.open ~ #dialogs { visibility: hidden; }
+      #menu.open ~ #dialogs * { visibility: hidden !important; }
       .izk-dialog, .izk-dialog * { touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
       .izk-dialog button { min-height: 44px; cursor: pointer; }
       body.dialog-open #touch { display: none !important; }

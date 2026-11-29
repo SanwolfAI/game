@@ -614,6 +614,7 @@ void main(){
   // taxi rank fares (real OSM ranks) and the rand wallet
   let fares = null;
   let homePickPending = false; // new game + front page: pick a house on first play
+  let homePickSoon = false; // the picker opens in a moment
   try {
     fares = new Fares(groundsData, { hf, roads, gps, hud });
     scene.add(fares.group);
@@ -1272,6 +1273,9 @@ void main(){
     };
     // with the front page the house picker waits until you first play Free
     // drive or Career (window.__izk.homePick), never over the menus or a level
+    // the school desk waits for the house picker (it used to pop up first
+    // and then sit underneath the picker)
+    fares.licence.holdDesk = () => homePickPending || homePickSoon;
     if (window.__izkFrontHold) homePickPending = fares.homes.list.length > 0;
     else if (fares.homes.list.length) setTimeout(() => fares.homes.choose(), 1200);
     else setTimeout(() => hud.toast('First stop: your licence. Walk into the yellow ring at the school.', 5), 2500);
@@ -1752,7 +1756,11 @@ void main(){
   window.__izk.homePick = () => {
     if (!homePickPending || (fares && fares.homes.home)) return false;
     homePickPending = false;
-    setTimeout(() => fares.homes.choose(), 600);
+    homePickSoon = true;
+    setTimeout(() => {
+      homePickSoon = false;
+      fares.homes.choose();
+    }, 600);
     return true;
   };
   window.__izk.seatInCar = () => {
