@@ -22,10 +22,12 @@ export class FarCull {
 
   // mode 'tiny' = pixel size + fog test, 'fog' = fog test only (big
   // instanced blocks whose bounding sphere spans many buildings)
-  add(obj, mode = 'tiny') {
+  // mode 'near' (debug pass, 30 Nov 2026): fog test plus a draw distance in
+  // metres (maxD), for small details split into map tiles (chunk.js)
+  add(obj, mode = 'tiny', maxD = Infinity) {
     if (!obj.isMesh && !obj.isGroup && !obj.isObject3D) return;
     if (obj.geometry && !obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-    this.items.push({ o: obj, mode, off: false });
+    this.items.push({ o: obj, mode, off: false, maxD });
   }
 
   addMeshesOf(group, mode = 'tiny') {
@@ -53,7 +55,7 @@ export class FarCull {
       else _s.copy(g.boundingSphere);
       _s.applyMatrix4(o.matrixWorld);
       const d = _s.center.distanceTo(p);
-      let off = d - _s.radius > fogFar * 1.02;
+      let off = d - _s.radius > Math.min(fogFar * 1.02, it.maxD);
       if (!off && it.mode === 'tiny' && d > 300) off = (_s.radius / d) * k < 1.0;
       if (off !== it.off) {
         it.off = off;

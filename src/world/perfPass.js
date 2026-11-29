@@ -8,6 +8,8 @@
 //   3. old city blocks: hide whole blocks past the fog
 import { bakeStatic } from './bakeStatic.js';
 import { FarCull } from './farCull.js';
+import { chunkInstanced, chunkGeometry } from './chunk.js';
+import { GFX } from '../core/gfx.js';
 
 export function perfPass(z) {
   const report = { baked: [], cull: 0 };
@@ -35,6 +37,28 @@ export function perfPass(z) {
   }
   const city = scene.getObjectByName('city');
   if (city) for (const c of city.children) if (c.isInstancedMesh) cull.add(c, 'fog');
+  // 4. city-wide fences, median barriers, rails, rivers and the ground: split into map
+  //    tiles so the view (and each car mirror) skips what it cannot see;
+  //    the small ones also stop at a draw distance (chunk.js)
+  const near = GFX.budget || GFX.powervr ? 350 : 900;
+  const split = (name, kind, maxD, cell = 400) => {
+    const o = scene.getObjectByName(name);
+    if (!o) return;
+    let g = null;
+    try {
+      g = kind === 'inst' ? chunkInstanced(o, cell) : chunkGeometry(o, cell);
+    } catch (err) {
+      console.warn('[IZK] chunk', name, err);
+    }
+    if (!g) return;
+    report.chunked = (report.chunked || 0) + g.children.length;
+    for (const c of g.children) cull.add(c, maxD === Infinity ? 'fog' : 'near', maxD);
+  };
+  for (const n of ['medianConcrete', 'medianArmco', 'medianPosts', 'medianIsland']) split(n, 'inst', near);
+  for (const n of ['palisade-other', 'palisade-police']) split(n, 'geo', near);
+  split('rails', 'geo', Infinity);
+  for (const n of ['rivers', 'riverBanks']) split(n, 'geo', Infinity);
+  split('terrainMesh', 'geo', Infinity, 1000); // the ground: big tiles, past the fog they go
   report.cull = cull.items.length;
   return { cull, report };
 }
