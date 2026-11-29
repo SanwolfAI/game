@@ -6,6 +6,7 @@ import { registerDialog, dialogOpen } from '../ui/dialogs.js';
 import { SECTIONS, drawTest, mark, signSVG, cockpitSVG } from './k53.js';
 import { PathMover, carMeshClone } from './taxiRide.js';
 import { CarMirrors } from './mirrors.js';
+import { bribeKind, bribeBoxHtml, setBribedAll, BRIBE_OK, BRIBE_NO } from './bribe.js';
 
 // Licence before any driving job (Bheko, 19 Nov 2026).
 // A new player starts on foot with R2,500 saved, outside a driving school.
@@ -107,6 +108,18 @@ export class Licence {
       wallet.licence = { learner: false, code10: false, prdp: false, lessons: 0, retestAt: 0 };
       if (!wallet.r && !wallet.trips) wallet.r = START_CASH; // a new player arrives with savings
       if (wallet.trips) Object.assign(wallet.licence, { learner: true, code10: true, prdp: true }); // old saves already drove taxis
+      wallet.startCash = true;
+      save();
+    }
+    // 29 Nov 2026: a new player who claimed the front page's daily reward
+    // before the city first loaded never got the R25,000 start savings (the
+    // wallet was no longer empty). Give it once to anyone still at the start.
+    if (!wallet.startCash && !wallet.trips && !wallet.home && !wallet.licence.learner) {
+      wallet.r = (wallet.r || 0) + START_CASH;
+      wallet.startCash = true;
+      save();
+    } else if (!wallet.startCash) {
+      wallet.startCash = true;
       save();
     }
     this.L = wallet.licence;
@@ -151,8 +164,46 @@ export class Licence {
     return !!this.mode;
   }
 
+  // freePass: the front page's Free drive and Missions / Testing Ground
+  // levels put you behind the wheel of your own car (main menu modes, not
+  // the story). Career (story) keeps the real rule: the story teaches it.
   canDrive() {
-    return this.L.code10 || !!this.mode;
+    return this.L.code10 || !!this.mode || !!this.freePass;
+  }
+
+  // "The Bribe" ALL code: every licence at once (learner's, Code 10, PrDP,
+  // Code 14 truck); the front page's Licence levels read the same saved flag
+  passAll() {
+    Object.assign(this.L, { learner: true, code10: true, prdp: true, code14: true });
+    this.L.retestAt = 0;
+    this.L.learnerRetestAt = 0;
+    setBribedAll();
+    this.save();
+  }
+
+  // the Bribe box on the quiz screen and on the desk
+  #bribe() {
+    const inp = this.panelEl.querySelector('.izk-bribe input');
+    const kind = bribeKind(inp && inp.value);
+    if (!kind) {
+      this.hud.toast(BRIBE_NO, 2.5);
+      if (inp) inp.value = '';
+      return;
+    }
+    if (kind === 'all') {
+      this.quiz = null;
+      this.passAll();
+      this.hud.toast(BRIBE_OK, 4);
+      return this.from ? this.#open(this.from) : this.#close();
+    }
+    // quiz code: only the questionnaire, and only while writing it
+    if (!this.quiz) {
+      this.hud.toast('That only works while you write the learner\'s test.', 3);
+      return;
+    }
+    this.quiz.ans = this.quiz.qs.map((q) => q.c);
+    this.hud.toast(BRIBE_OK, 4);
+    return this.#quizResult();
   }
 
   #nearest(list, x, z) {
@@ -806,6 +857,12 @@ transformed.xz *= max(1.0, 1.0 / poleRpx);`);
       e.stopPropagation();
       this.#act(b.dataset.a, b.dataset.v);
     });
+    p.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target && e.target.closest && e.target.closest('.izk-bribe')) {
+        e.preventDefault();
+        this.#bribe();
+      }
+    });
     this.panelEl = p;
   }
 
@@ -860,7 +917,9 @@ transformed.xz *= max(1.0, 1.0 / poleRpx);`);
       else if (!L.prdp) h += `PrDP (professional driving permit) to carry paying passengers, ${R(PRDP_FEE)}.` + this.#btn('prdp', `Apply for PrDP ${R(PRDP_FEE)}`);
       else h += 'Code 10 and PrDP: you can drive taxis.';
     }
-    h += `<div style="margin-top:6px;opacity:.7">Wallet ${R(this.w.r)}</div>` + this.#btn('close', 'Close');
+    h += `<div style="margin-top:6px;opacity:.7">Wallet ${R(this.w.r)}</div>`;
+    if (!(L.learner && L.code10 && L.prdp && L.code14)) h += bribeBoxHtml();
+    h += this.#btn('close', 'Close');
     this.panelEl.classList.remove('k53');
     this.panelEl.innerHTML = h;
     this.panelEl.style.display = 'block';
@@ -908,6 +967,7 @@ transformed.xz *= max(1.0, 1.0 / poleRpx);`);
 
   #act(a, v) {
     if (a === 'close') return this.#close();
+    if (a === 'bribe') return this.#bribe();
     if (a === 'quiz') {
       if (this.#waitText(this.L.learnerRetestAt)) return;
       if (!this.#pay(LEARNERS_FEE)) return;
@@ -977,7 +1037,7 @@ transformed.xz *= max(1.0, 1.0 / poleRpx);`);
     q.opts.forEach((o, k) => {
       h += `<button type="button" class="pop-btn k53-opt${this.quiz.ans[i] === k ? ' picked' : ''}" data-a="ans" data-v="${k}"><b>${'ABC'[k]}</b> ${o}</button>`;
     });
-    h += `<div class="k53-foot"><button type="button" class="pop-btn dim" data-a="qback"${i ? '' : ' disabled'}>◀ Back</button><button type="button" class="pop-btn dim" data-a="qquit">Leave test</button></div></div></div>`;
+    h += `<div class="k53-foot"><button type="button" class="pop-btn dim" data-a="qback"${i ? '' : ' disabled'}>◀ Back</button><button type="button" class="pop-btn dim" data-a="qquit">Leave test</button></div>${bribeBoxHtml()}</div></div>`;
     this.panelEl.innerHTML = h;
     this.panelEl.scrollTop = 0;
   }

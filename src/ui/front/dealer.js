@@ -48,7 +48,7 @@ export function dealerScreen({ toast }) {
         const c = cars.find((x) => x.id === b.dataset.buy);
         const price = gamePrice(c);
         if (cash() < price) {
-          popup(`<h3>Not enough cash</h3><p>The ${esc(c.name)} costs ${rand(price)}. You have ${rand(cash())}.</p><p>Earn more with missions, taxi fares and the daily reward.</p><div class="fp-prow"><button class="fp-btn" data-act="ok">OK</button></div>`);
+          popup(`<h3>Not enough cash</h3><p>The ${esc(c.name)} costs ${rand(price)}. You have ${rand(cash())}.</p><p>Earn more with jobs, taxi fares and the daily reward.</p><div class="fp-prow"><button class="fp-btn" data-act="ok">OK</button></div>`);
           return;
         }
         popup(`<h3>Buy the ${esc(c.name)}?</h3><p>${rand(price)} from your ${rand(cash())}.</p><div class="fp-prow"><button class="fp-btn ghost" data-act="no">Not now</button><button class="fp-btn" data-act="yes">${ico('coin')}Buy</button></div>`, {

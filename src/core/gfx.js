@@ -75,9 +75,27 @@ export function detectSafety(mobile) {
 // when a window moves between screens or the page is zoomed.
 export const PX_CAP = 3;
 export const BUDGET_PX_CAP = 1.5;
-let pxCap = PX_CAP; // set to BUDGET_PX_CAP below on budget phones
+// 29 Nov 2026 (owner, Hisense E32 Pro = PowerVR GE8322, 8 fps + freeze):
+// budget phones draw at 1 drawing pixel per CSS pixel at most, and a
+// PowerVR GPU (the slowest family) at 0.75 of that; the browser stretches the
+// picture to the screen (the sharpen/FXAA pass keeps edges clean). main.js's
+// auto-tune may go down to 0.6 when everything else is already trimmed, and
+// back up again with headroom.
+export const MOBILE_BUDGET_PX = 1;
+export const POWERVR_PX = 0.75;
+export const MIN_PX = 0.6;
+let pxCap = PX_CAP; // lowered below on budget phones
+let pxLive = Infinity; // auto-tune's own cap (main.js gfxAdapt), never above pxCap
 export function nativePx() {
-  return Math.max(1, Math.min(pxCap, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1));
+  const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+  return Math.max(MIN_PX, Math.min(pxCap, pxLive, dpr));
+}
+export function pxStartCap() {
+  return pxCap;
+}
+// auto-tune: lower / raise the drawing resolution (null = back to the start cap)
+export function setLivePx(v) {
+  pxLive = v == null ? Infinity : Math.max(MIN_PX, Math.min(pxCap, v));
 }
 
 // The HD look plus the safety budget for a level (0..3; 3 = budget phone
@@ -132,15 +150,26 @@ try {
 } catch {}
 if (budgetQ === '1') level = Math.max(2, level);
 else if (budgetQ === '0') level = Math.min(1, level);
-if (level >= 2) pxCap = BUDGET_PX_CAP;
+const POWERVR = /PowerVR|GE83\d\d|Rogue/i.test(det.signals.gpu || '');
+if (level >= 2) pxCap = MOBILE_UA ? MOBILE_BUDGET_PX : BUDGET_PX_CAP;
+if (MOBILE_UA && POWERVR) pxCap = Math.min(pxCap, POWERVR_PX);
+// ?px=0.75 forces a drawing scale (perf tests)
+try {
+  const q = Number(new URLSearchParams(location.search).get('px'));
+  if (q > 0) pxCap = Math.max(MIN_PX, Math.min(PX_CAP, q));
+} catch {}
 export const GFX = {
   setting: 'hd',
   detected: det.level,
   rescued,
   signals: det.signals,
   maxAniso, // the GPU's max anisotropic filtering (every texture uses it)
-  caps: hdCaps(level),
+  // a PowerVR phone starts with the lightest safety budget (shorter draw
+  // range, fewer people / cars, thinner grass and trees, no blob shadows) but
+  // keeps street life; main.js still restores with headroom
+  caps: MOBILE_UA && POWERVR ? { ...hdCaps(3), streetLife: true } : hdCaps(level),
   budget: level >= 2,
+  powervr: POWERVR,
   // live safety values read by other modules each frame (main.js sets them)
   live: { mirrorEvery: 1 }
 };

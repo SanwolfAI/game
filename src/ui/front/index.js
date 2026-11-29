@@ -1,16 +1,19 @@
 // Front page and menus (28 Nov 2026). Loaded from src/ui/polish/index.js,
 // before src/main.js.
 //
-// - The game starts on the front page; the city is NOT built until you pick
-//   Free drive, Career or a level (window.__izkDeferWorld, main.js).
+// Load order (29 Nov 2026, owner): app opens -> ONE plain loading screen
+// builds the whole city -> front page -> Play / Career / a level starts at
+// once (no second load).
+// - window.__izkFrontHold tells main.js to draw one frame and then idle:
+//   while a menu shows nothing moves and nothing is drawn.
 // - Going back to a menu from the game pauses the whole frame loop
 //   (window.__izk.pause) and hides the 3D view, HUD and touch controls.
 // - One screen at a time (screens.js); one popup at a time.
+// - One WebGL context for the whole app (garage3d.js borrows the game's).
 import { Screens, popupRoot, closePopup, h } from './screens.js';
 import { registerDialog } from '../dialogs.js';
 import { prefs } from '../polish/prefs.js';
 import { setControlMode } from '../polish/controls.js';
-import { TitleScreen } from '../polish/title.js';
 import { onChange, cash, rand, state } from './store.js';
 import { homeScreen } from './home.js';
 import { careerScreen } from './career.js';
@@ -27,7 +30,7 @@ const qs = new URLSearchParams(location.search);
 // unless they ask for the menus with ?front=1 (or the old ?title=1)
 const robot = navigator.webdriver && qs.get('front') !== '1' && qs.get('title') !== '1';
 export const frontOn = !(robot || prefs().titleSkip || qs.get('notitle') === '1' || qs.get('nofront') === '1');
-if (frontOn) window.__izkDeferWorld = true;
+if (frontOn) window.__izkFrontHold = true;
 
 let hasSave = false;
 try {
@@ -37,8 +40,8 @@ try {
 let screens = null;
 let shell = null;
 let runner = null;
-let loader = null; // the loading screen while the city builds
-let mode = 'menu'; // 'menu' | 'loading' | 'game'
+let mode = 'loading'; // 'loading' | 'menu' | 'game'
+let firstPlay = null; // runs once, the first time you drive (tutorial)
 let toastEl = null;
 let toastT = 0;
 let tutorialHook = null;
@@ -112,39 +115,51 @@ function closeDrawer() {
   }
 }
 
-// leave the menus for the world; build it first if needed
-function enterGame(after) {
+// the licence rule in the world (licence.js canDrive): Free drive and the
+// Missions / Testing Ground levels put you in your own car; Career (story)
+// keeps the real rule, because the story itself teaches the licence
+function setFreePass(on) {
+  try {
+    const lic = z().fares && z().fares.licence;
+    if (lic) lic.freePass = !!on;
+  } catch {}
+}
+
+// leave the menus for the world: it is already built, so just resume
+// kind: 'free' | 'career' | 'level'
+function enterGame(after, kind = 'free') {
+  if (!booted()) return; // menus only show once the city is built
   screens.hideAll();
   showShell(false);
-  if (booted()) {
-    mode = 'game';
+  mode = 'game';
+  setFreePass(kind !== 'career');
+  try {
+    z().pause(false);
+  } catch {}
+  // a new game picks a house first, but never over a level
+  let picking = false;
+  if (kind !== 'level') {
     try {
-      z().pause(false);
+      picking = !!(z().homePick && z().homePick());
     } catch {}
-    if (after) setTimeout(after, 60);
-    return;
   }
-  mode = 'loading';
-  if (!loader) loader = new TitleScreen({ hasSave });
-  loader.show();
-  const start = window.__izkStartWorld;
-  if (!start) {
-    // main.js has not run yet (still downloading): it starts the world itself
-    window.__izkDeferWorld = false;
-  } else start().catch(() => {});
-  const wait = () => {
-    if (!booted()) return setTimeout(wait, 150);
-    hookWorld();
-    mode = 'game';
-    loader.hide();
-    if (after) setTimeout(after, 300);
-  };
-  wait();
+  if (!picking && kind === 'free' && firstPlay) {
+    const f = firstPlay;
+    firstPlay = null;
+    setTimeout(f, 1200);
+  }
+  if (after) setTimeout(after, 60);
+}
+
+export function onFirstPlay(fn) {
+  firstPlay = fn;
 }
 
 function useSelectedCar() {
   try {
     const v = z().vehicle;
+    // Free drive: behind the wheel of the car picked on the front page
+    if (z().seatInCar) z().seatInCar();
     const st = z().state ? z().state() : { inVehicle: true };
     const want = state().car;
     if (st.inVehicle && !st.riding && want && v.typeId !== want) v.setType(want);
@@ -154,6 +169,7 @@ function useSelectedCar() {
 }
 
 function playStory(sel) {
+  closePopup();
   enterGame(() => {
     const s = z() && z().story;
     if (!s) return toast('Story mode is not available');
@@ -165,7 +181,7 @@ function playStory(sel) {
     } catch (err) {
       console.warn('[IZK] story', err);
     }
-  });
+  }, 'career');
 }
 
 function startLevel(missionId, n) {
@@ -174,7 +190,7 @@ function startLevel(missionId, n) {
     runner.start(missionId, n).then((ok) => {
       if (!ok) toast('Could not start that level');
     });
-  });
+  }, 'level');
 }
 
 // ---- once the world exists: tune on the physics, paint, owned cars ----
@@ -249,7 +265,7 @@ function init() {
   }));
   screens.add('career', careerScreen({ playStory }));
   screens.add('missions', missionsScreen({ go }));
-  screens.add('levels', levelsScreen({ startLevel }));
+  screens.add('levels', levelsScreen({ startLevel, toast }));
   screens.add('dealer', dealerScreen({ toast }));
   screens.add('tune', tuneScreen({ toast }));
   const daily = screens.add('daily', dailyScreen());
@@ -257,11 +273,8 @@ function init() {
   screens.add('settings', settingsScreen({
     go,
     onTutorial: () => {
-      if (booted()) {
-        enterGame(() => tutorialHook && tutorialHook());
-      } else {
-        toast('The tutorial shows when you start driving');
-      }
+      if (booted()) enterGame(() => tutorialHook && tutorialHook());
+      else toast('The tutorial shows when you start driving');
     }
   }));
   screens.add('layout', layoutScreen({ done: () => screens.back() }));
@@ -289,10 +302,22 @@ function init() {
   setControlMode(prefs().controls);
   applyLayout();
   window.__izkFront = front;
-  showShell(true);
-  screens.show('home', {}, { reset: true });
-  // the boot loading screen (index.html) is not needed under the menus
-  document.getElementById('loading')?.classList.add('done');
+  // the plain loading screen (index.html #loading, main.js fills its bar)
+  // stays up while the city builds; the front page shows once it is ready
+  showShell(false);
+  document.body.classList.add('front-on'); // 3D view, HUD and controls hidden
+  const wait = () => {
+    if (!booted()) return setTimeout(wait, 150);
+    hookWorld();
+    try {
+      z().pause(true); // main.js already idles after its first frame
+    } catch {}
+    mode = 'menu';
+    showShell(true);
+    screens.show('home', {}, { reset: true });
+    document.getElementById('loading')?.classList.add('done');
+  };
+  wait();
 }
 
 if (frontOn) {
@@ -300,11 +325,12 @@ if (frontOn) {
     init();
   } catch (err) {
     console.warn('[IZK] front page failed, starting the game directly', err);
-    window.__izkDeferWorld = false;
+    window.__izkFrontHold = false;
     try {
       shell && shell.remove();
       document.body.classList.remove('front-on');
+      document.getElementById('loading')?.classList.add('done');
+      if (window.__izk && window.__izk.pause) window.__izk.pause(false);
     } catch {}
-    if (window.__izkStartWorld) window.__izkStartWorld().catch(() => {});
   }
 }

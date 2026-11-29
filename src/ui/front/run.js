@@ -12,7 +12,7 @@ import { setStars, addCash, rand, state } from './store.js';
 import { MISSIONS, TESTING, missionData } from './data.js';
 
 const REAL = {
-  licence: { quiz: 'K53 learner quiz', yard: 'yard test (alley docking, parking, three-point turn)', road: 'road test with an examiner', advanced: 'advanced test' },
+  licence: { quiz: 'K53 learner quiz', yard: 'yard test (alley docking, parking, three-point turn)', road: 'road test with an examiner', advanced: 'advanced test (Code 14 truck test up to level 80)' },
   uber: 'Uber pick-up, drop-off and rating',
   truck: 'truck cargo delivery',
   taxi: 'taxi rank loading and stops',
@@ -48,9 +48,11 @@ export function objective(missionId, L) {
 }
 
 // which car a mission puts you in (placeholder for truck: no truck model yet)
-function missionCar(missionId) {
+function missionCar(missionId, L) {
   if (missionId === 'taxi') return 'quantum';
   if (missionId === 'truck') return 'hilux';
+  // the Code 14 truck test (Licence levels 61-80) is taken in a truck
+  if (missionId === 'licence' && L && L.n > 60 && L.n <= 80) return 'hilux';
   return null; // your own car (front page selection)
 }
 
@@ -87,7 +89,7 @@ export class Runner {
     } catch {}
     try {
       z.seatInCar && z.seatInCar();
-      const want = missionCar(missionId) || state().car;
+      const want = missionCar(missionId, L) || state().car;
       if (want && z.vehicle.typeId !== want) z.vehicle.setType(want);
     } catch (err) {
       console.warn('[IZK] mission car', err);

@@ -1,4 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
+
+const CHAIR_WHITE = new THREE.Color('#e8e8e4');
+const CHAIR_RED = new THREE.Color('#c0262c');
 import { mergeGeometries } from '../../vendor/three/BufferGeometryUtils.js';
 import { toXZ } from '../core/geo.js';
 import { WALK_W } from '../world/roads.js';
@@ -1090,7 +1093,7 @@ export class StreetLife {
       p.set(s.x, s.y, s.z);
       m.compose(p, q, one);
       this.mChair.setMatrixAt(nC, m);
-      this.mChair.setColorAt(nC++, (s.phase | 0) % 2 ? new THREE.Color('#e8e8e4') : new THREE.Color('#c0262c'));
+      this.mChair.setColorAt(nC++, (s.phase | 0) % 2 ? CHAIR_WHITE : CHAIR_RED); // shared colours: no allocation per frame
     }
     const set = (mesh, n) => {
       mesh.count = n;

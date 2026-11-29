@@ -4,11 +4,19 @@ import { prefs, setPref } from './prefs.js';
 
 let fpsEl = null;
 let fpsOn = false;
+let fpsRaf = 0; // one loop only (turning it off and on again quickly used to start a second one)
 let frames = 0;
 let t0 = 0;
 function fpsLoop(now) {
+  fpsRaf = 0;
   if (!fpsOn) return;
-  requestAnimationFrame(fpsLoop);
+  fpsRaf = requestAnimationFrame(fpsLoop);
+  // the game is paused behind a menu: nothing to count
+  if (document.body.classList.contains('front-on')) {
+    t0 = 0;
+    frames = 0;
+    return;
+  }
   frames++;
   if (!t0) t0 = now;
   if (now - t0 >= 500) {
@@ -30,13 +38,16 @@ export function showFps(on) {
     document.body.appendChild(fpsEl);
   }
   if (fpsEl) fpsEl.style.display = on ? '' : 'none';
-  if (on && !fpsOn) {
-    fpsOn = true;
+  fpsOn = !!on;
+  if (fpsOn && !fpsRaf) {
     frames = 0;
     t0 = 0;
-    requestAnimationFrame(fpsLoop);
+    fpsRaf = requestAnimationFrame(fpsLoop);
   }
-  fpsOn = !!on;
+  if (!fpsOn && fpsRaf) {
+    cancelAnimationFrame(fpsRaf);
+    fpsRaf = 0;
+  }
 }
 
 // apply the saved choices to the running game (window.__izk)

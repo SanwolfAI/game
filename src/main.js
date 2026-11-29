@@ -45,7 +45,7 @@ import { Water } from './world/water.js';
 import { LandmarkLayer, CATS as LM_CATS } from './world/landmarkLayer.js';
 import { Grounds } from './world/grounds.js';
 import { SHADOW, blobMaterial } from './world/blobShadow.js';
-import { GFX, nativePx } from './core/gfx.js';
+import { GFX, nativePx, setLivePx, pxStartCap, MIN_PX } from './core/gfx.js';
 import { mirrorFrame } from './core/mirrorCache.js';
 import { Kasi } from './world/kasi.js';
 import { OsmDetail } from './world/osmDetail.js';
@@ -267,7 +267,7 @@ async function main() {
   const props = new Props({ roads, hf, buildings, areas: areaData?.areas, features: featData?.features, coastXZ });
   props.detail = osmDetail;
   const tufts = new GrassTufts({ hf, roads, buildings, detail: osmDetail });
-  setLoad(86, 'Polishing the gusheshe…');
+  setLoad(86, 'Polishing the cars…');
   await nextFrame();
   await Promise.race([Promise.all([loadCarModels(), props.load(), SAFE ? loadHumans(undefined, ['male_casual_hoodie']) : loadHumans().then((lib) => (lib ? lib : loadPeople()))]), new Promise((r) => setTimeout(r, 20000))]);
 
@@ -613,6 +613,7 @@ void main(){
   }
   // taxi rank fares (real OSM ranks) and the rand wallet
   let fares = null;
+  let homePickPending = false; // new game + front page: pick a house on first play
   try {
     fares = new Fares(groundsData, { hf, roads, gps, hud });
     scene.add(fares.group);
@@ -1145,6 +1146,7 @@ void main(){
   // Pause: the world stops while the menu is open or the phone is locked /
   // the app is in the background; sound goes quiet too.
   let paused = false;
+  let holdAfterFirst = false; // front page: draw one frame (uploads), then idle
   const menuEl = document.getElementById('menu');
   const setPaused = (on) => {
     paused = on;
@@ -1268,7 +1270,10 @@ void main(){
       camSnap = true;
       fares.licence.guide(h.x, h.z);
     };
-    if (fares.homes.list.length) setTimeout(() => fares.homes.choose(), 1200);
+    // with the front page the house picker waits until you first play Free
+    // drive or Career (window.__izk.homePick), never over the menus or a level
+    if (window.__izkFrontHold) homePickPending = fares.homes.list.length > 0;
+    else if (fares.homes.list.length) setTimeout(() => fares.homes.choose(), 1200);
     else setTimeout(() => hud.toast('First stop: your licence. Walk into the yellow ring at the school.', 5), 2500);
   } else if (saved && saved.onFoot && Number.isFinite(saved.px)) {
     inVehicle = false;
@@ -1391,10 +1396,18 @@ void main(){
       else if (tuftD() > E) setTufts(0);
       else if (treeD() > 0.4 + E) setTrees(0.4);
       else if (mirE() < 5) setMir(5);
-      else gfxStats.steps--;
+      // very last resort (29 Nov 2026, weak PowerVR phones): a lower drawing
+      // resolution, the browser stretches it to the screen
+      else if (nativePx() > MIN_PX + E) {
+        setLivePx(nativePx() - 0.1);
+        onResize();
+      } else gfxStats.steps--;
     } else if (avg < GFX_FAST && now > gfxStats.upBlock) {
       gfxStats.lastUp = now;
-      if (mirE() > 3) setMir(3);
+      if (nativePx() < pxStartCap() - E && nativePx() < (devicePixelRatio || 1) - E) {
+        setLivePx(nativePx() + 0.1); // resolution was cut last: it comes back first
+        onResize();
+      } else if (mirE() > 3) setMir(3);
       else if (treeD() < 0.6 - E) setTrees(0.6);
       else if (tuftD() < 0.3 - E) setTufts(0.3);
       else if (trafD() < 0.5 - E) setTraf(0.5);
@@ -1445,9 +1458,15 @@ void main(){
         window.IZKNative.ping();
       } catch {}
     }
-    if (paused) return; // nothing moves; the last frame stays on screen
+    if (paused) return; // nothing moves or draws; the last frame stays on screen
     try {
       frameBody(raw);
+      if (holdAfterFirst) {
+        // front page: the city is built and its first frame drawn (shaders and
+        // textures are on the GPU), now it idles until Play
+        holdAfterFirst = false;
+        setPaused(true);
+      }
     } catch (err) {
       console.error(err);
       if (!frameErrShown && window.__izkShowError) {
@@ -1691,7 +1710,9 @@ void main(){
   }
 
   setLoad(100, 'Ready');
-  document.getElementById('loading').classList.add('done');
+  // with the front page the loading screen stays up until the menus are
+  // ready to show (src/ui/front/index.js takes it down)
+  if (!window.__izkFrontHold) document.getElementById('loading').classList.add('done');
   const now = gameClock.now();
   updateEnvironment(now);
   updateCamera(0, true);
@@ -1728,6 +1749,12 @@ void main(){
     if (!on) lastT = performance.now();
   };
   window.__izk.isPaused = () => paused;
+  window.__izk.homePick = () => {
+    if (!homePickPending || (fares && fares.homes.home)) return false;
+    homePickPending = false;
+    setTimeout(() => fares.homes.choose(), 600);
+    return true;
+  };
   window.__izk.seatInCar = () => {
     if (riding()) return false;
     if (onBike) dismountBike();
@@ -1751,6 +1778,47 @@ void main(){
   } catch {}
   setBoot('running');
   addEventListener('pagehide', () => { if (bootFrames < 0 || bootTime > 3) setBoot(null); });
+  // 29 Nov 2026 (low free RAM on budget phones): the big static city meshes
+  // (roads, township blocks, OSM detail; ~200 MB of vertex arrays) keep a
+  // CPU copy of every vertex after it is on the GPU. Nothing reads them back
+  // (no raycasting; culling uses the bounding spheres made here), so each
+  // copy is dropped right after its GPU upload. ?keepcpu=1 turns it off.
+  const freed = { arrays: 0, mb: 0 };
+  if (new URLSearchParams(location.search).get('keepcpu') !== '1') {
+    const drop = function () {
+      if (!this.array) return;
+      freed.arrays++;
+      freed.mb += this.array.byteLength / 1048576;
+      this.array = null;
+    };
+    for (const name of ['roads', 'kasi', 'osmDetail']) {
+      const grp = scene.getObjectByName(name);
+      if (!grp) continue;
+      grp.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+        const geo = o.geometry;
+        if (!geo || (geo.userData && geo.userData.keepCpu)) return;
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        if (!geo.boundingBox) geo.computeBoundingBox();
+        for (const k in geo.attributes) {
+          const at = geo.attributes[k];
+          if (at.isInterleavedBufferAttribute || at.usage !== THREE.StaticDrawUsage || at.onUploadCallback !== THREE.BufferAttribute.prototype.onUploadCallback) continue;
+          at.onUpload(drop);
+        }
+        if (geo.index && geo.index.onUploadCallback === THREE.BufferAttribute.prototype.onUploadCallback) geo.index.onUpload(drop);
+      });
+    }
+  }
+  window.__izk.freed = freed;
+  // a lost GPU context cannot be rebuilt without those copies: restart
+  // lighter (the freeze rescue's safe mode) instead of showing a broken city
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    console.warn('[IZK] WebGL context lost: restarting in safe mode');
+    saveNow();
+    setTimeout(() => (location.href = location.pathname + '?safe=1'), 800);
+  });
+  if (window.__izkFrontHold) holdAfterFirst = true;
   hud.toast(saved ? 'Welcome back — carrying on where you left off' : `Welcome to Izinja zase Kasi (IZK) — ${seasonForDate(now).name} ${formatSeasonTime(now)}`, 4);
   frame();
 }
@@ -1760,11 +1828,11 @@ function formatSeasonTime(now) {
   return h < 6 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night';
 }
 
-// The world is built only when play starts (28 Nov 2026, front page: menus
-// must not run or draw the city behind them, it made budget phones glitch).
-// The front page (src/ui/front) sets window.__izkDeferWorld before this file
-// runs and calls window.__izkStartWorld() on Play / Career / a mission. If the
-// front page did not load, the world starts at once as before.
+// 29 Nov 2026 load order: the city is built ONCE, on the start loading
+// screen. With the front page (window.__izkFrontHold, src/ui/front) the frame
+// loop draws one frame and then idles (no drawing) behind the menus; Play,
+// Career or a level just resumes it. window.__izkDeferWorld (old order) still
+// works for test rigs that ask for it.
 let worldStart = null;
 function startWorld() {
   if (worldStart) return worldStart;

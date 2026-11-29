@@ -235,6 +235,7 @@ export function honkFar(dist = 10, pitch = 1, long = false) {
 }
 
 // Crash: a low thump plus a burst of crunching noise. intensity 0..1.
+const crashBufs = [];
 let lastCrash = 0;
 export function crashSound(intensity = 0.5, dist = 0) {
   const audio = context();
@@ -245,13 +246,20 @@ export function crashSound(intensity = 0.5, dist = 0) {
   lastCrash = t;
   const vol = Math.min(0.5, (0.12 + intensity * 0.38) * Math.min(1, 12 / Math.max(12, dist)));
   if (vol < 0.01) return;
-  const len = 0.35 + intensity * 0.5;
-  const buf = audio.createBuffer(1, Math.floor(audio.sampleRate * len), audio.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) {
-    const f = i / d.length;
-    // crunchy: random noise with clicky debris near the start
-    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - f, 2.2) * (Math.random() < 0.02 ? 1.6 : 1);
+  // 4 crash sounds built once at 16 kHz and reused (was a new full-rate
+  // buffer for every bump: memory churn on budget phones)
+  const k = Math.max(0, Math.min(3, Math.round(intensity * 3)));
+  let buf = crashBufs[k];
+  if (!buf) {
+    const len = 0.35 + (k / 3) * 0.5;
+    const rate = 16000;
+    buf = crashBufs[k] = audio.createBuffer(1, Math.floor(rate * len), rate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) {
+      const f = i / d.length;
+      // crunchy: random noise with clicky debris near the start
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - f, 2.2) * (Math.random() < 0.02 ? 1.6 : 1);
+    }
   }
   const src = audio.createBufferSource();
   src.buffer = buf;

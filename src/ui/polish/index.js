@@ -15,7 +15,7 @@ import { Rewards, rewardsScreen } from './rewards.js';
 import { Tutorial } from './tutorial.js';
 // the front page and its menus (28 Nov 2026) replace the old title screen,
 // garage and settings popups; this file keeps the in-game hooks
-import { front, frontOn, hookWorld, frame as frontFrame, crash as frontCrash, setTutorialHook } from '../front/index.js';
+import { front, frontOn, hookWorld, frame as frontFrame, crash as frontCrash, setTutorialHook, onFirstPlay } from '../front/index.js';
 import { applyLayout } from '../front/layout.js';
 import { registerDialog } from '../dialogs.js';
 import { toXZ } from '../../core/geo.js';
@@ -149,15 +149,17 @@ function hookGame() {
   };
 }
 
-// pause menu: Tune / Achievements / Settings / Main menu next to Resume.
-// They open over the paused game (it stays paused); Back returns here.
+// pause menu (29 Nov 2026, owner): a big HOME button straight to the front
+// page (the city stays built and stops drawing, so Play is instant), then
+// Achievements and a small Settings (sound, volumes, vibration, steering).
+// Tune lives ONLY on the front page now.
 function extendPauseMenu() {
   const panel = document.querySelector('#menu .panel');
   const resume = document.getElementById('m-resume');
   if (!panel || !resume || panel.querySelector('.izk-pm')) return;
   const box = document.createElement('div');
   box.className = 'izk-pm';
-  box.innerHTML = '<button type="button" data-k="tune">Tune</button><button type="button" data-k="rewards">Achievements</button><button type="button" data-k="settings">Settings</button><button type="button" data-k="title">Main menu</button>';
+  box.innerHTML = (frontOn ? '<button type="button" data-k="title" class="izk-pm-home">Home</button>' : '') + '<button type="button" data-k="rewards">Achievements</button><button type="button" data-k="settings">Settings</button>';
   resume.after(box);
   box.addEventListener('click', (e) => {
     const k = e.target && e.target.dataset && e.target.dataset.k;
@@ -173,28 +175,8 @@ function extendPauseMenu() {
       resume.click();
       return;
     }
-    if (k === 'tune') front.openFromGame('tune');
-    else if (k === 'settings') front.openFromGame('settings');
+    if (k === 'settings') front.openFromGame('settings', { lite: true });
     else if (k === 'title') front.openMenu('home');
-  });
-}
-
-// a Tune icon in the in-game drawer (next to map, camera, settings)
-function addDrawerButton() {
-  const grid = document.querySelector('#t-drawer .dr-grid');
-  if (!grid || document.getElementById('t-garage') || !frontOn) return;
-  const b = document.createElement('div');
-  b.className = 'tbtn small';
-  b.id = 't-garage';
-  b.setAttribute('aria-label', 'Tune: upgrades and paint');
-  b.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path d="M3 21v-9l9-6 9 6v9"/><path d="M7 21v-6h10v6"/><path d="M7 18h10"/></svg>';
-  grid.appendChild(b);
-  b.addEventListener('pointerup', (e) => {
-    e.preventDefault();
-    haptic.tap();
-    // pause the game the same way the pause menu does, then open Tune
-    document.getElementById('t-pause')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-    front.openFromGame('tune');
   });
 }
 
@@ -223,9 +205,13 @@ function onBooted() {
   }
   applyLayout();
   extendPauseMenu();
-  addDrawerButton();
   window.__izk.polish = { rewards, tutorial, rwScreen, front };
-  if (!prefs().tutorialDone && !robot) setTimeout(() => tutorial.start(), 1500);
+  // with the front page the tutorial waits for your first Free drive (never
+  // over the menus); without it, as before
+  if (!prefs().tutorialDone && !robot) {
+    if (frontOn) onFirstPlay(() => !prefs().tutorialDone && tutorial.start());
+    else setTimeout(() => tutorial.start(), 1500);
+  }
 }
 
 (function wait() {
