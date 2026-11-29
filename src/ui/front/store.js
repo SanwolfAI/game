@@ -5,10 +5,16 @@
 // (localStorage izk.wallet.v1). Once the world has booted, fares.js holds
 // that wallet in memory and saves it itself, so we change it there (never
 // behind its back); before boot we read and write localStorage directly.
+import { bribedAll } from '../../game/bribe.js';
+
 const KEY = 'izk.front.v1';
 const WALLET_KEY = 'izk.wallet.v1';
 
-const fresh = () => ({ v: 1, owned: ['gusheshe'], car: 'gusheshe', tune: {}, paints: {}, prog: {}, daily: { last: 0, day: 0, streak: 0 }, items: [], xp: 0 });
+// A new player owns a starter car for free (29 Nov 2026, owner: new players
+// were stuck with R120 and no car they could use): the Polo slot, which the
+// game draws as the HD small car, plus the gusheshe the story hands over.
+export const STARTER_CARS = ['polo', 'gusheshe'];
+const fresh = () => ({ v: 1, owned: [...STARTER_CARS], car: 'polo', tune: {}, paints: {}, prog: {}, daily: { last: 0, day: 0, streak: 0 }, items: [], xp: 0 });
 
 let cache = null;
 export function state() {
@@ -18,7 +24,7 @@ export function state() {
     s = JSON.parse(localStorage.getItem(KEY) || 'null');
   } catch {}
   cache = s && s.v === 1 ? { ...fresh(), ...s } : fresh();
-  if (!cache.owned.includes('gusheshe')) cache.owned.unshift('gusheshe');
+  for (const id of STARTER_CARS) if (!cache.owned.includes(id)) cache.owned.push(id);
   return cache;
 }
 
@@ -88,16 +94,31 @@ export function rand(n) {
 // ---- in-game licence (driving school in the world, licence.js) ----
 export function gameLicence() {
   const l = wallet().licence || {};
-  return { learner: !!l.learner, code10: !!l.code10, prdp: !!l.prdp };
+  return { learner: !!l.learner, code10: !!l.code10, prdp: !!l.prdp, code14: !!l.code14 };
+}
+
+// "The Bribe" ALL code (src/game/bribe.js): every Licence level counts as
+// passed with 3 stars, saved like a normal pass
+function syncBribe() {
+  const st = state();
+  if (st.bribed || !bribedAll()) return;
+  const p = (st.prog.licence = st.prog.licence || {});
+  for (let n = 1; n <= 100; n++) p[n] = 3;
+  st.bribed = true;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(st));
+  } catch {}
 }
 
 // ---- mission stars: prog[missionId][n] = stars (1..3) ----
 export function stars(mission, n) {
+  syncBribe();
   const p = state().prog[mission];
   return (p && p[n]) || 0;
 }
 
 export function bestLevel(mission) {
+  syncBribe();
   const p = state().prog[mission] || {};
   let n = 0;
   while (p[n + 1]) n++;

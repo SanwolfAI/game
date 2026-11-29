@@ -40,7 +40,7 @@ const P = {
 export const icon = (k, cls = '') => `<svg class="sz-ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.book}</svg>`;
 
 const CSS = `
-#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 54px);transform:translateX(-50%);z-index:20;max-width:min(560px,52vw);padding:5px 12px 6px 8px;border-radius:12px;background:rgba(10,16,24,.78);color:#f3f5f7;font:600 12.5px/1.3 system-ui,sans-serif;pointer-events:none;display:none;border-left:4px solid #e2463a;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 54px);transform:translateX(-50%);z-index:20;max-width:min(560px,52vw);padding:5px 12px 6px 8px;border-radius:12px;background:rgba(10,16,24,.78);color:#f3f5f7;font:600 12.5px/1.3 system-ui,sans-serif;pointer-events:none;display:none;border-left:4px solid #e2463a;box-shadow:none}
 #sz-obj.show{display:flex;gap:8px;align-items:center}
 #sz-obj .sz-oi{flex:none;width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#111}
 #sz-obj .sz-oi .sz-ico{width:17px;height:17px}
@@ -48,7 +48,7 @@ const CSS = `
 #sz-obj .sz-ox{color:#ffd21a;font-weight:700;margin-left:6px;white-space:nowrap}
 #sz-obj .sz-otm{font:800 15px system-ui;color:#fff;margin-left:auto;padding-left:8px;white-space:nowrap}
 #sz-obj .sz-otm.low{color:#ff6b57}
-#sz-chat{position:fixed;left:50%;top:calc(var(--sat,0px) + 104px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;max-width:min(520px,60vw);padding:5px 12px 5px 5px;border-radius:24px;background:rgba(255,255,255,.93);color:#1b2127;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+#sz-chat{position:fixed;left:50%;top:calc(var(--sat,0px) + 104px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;max-width:min(520px,60vw);padding:5px 12px 5px 5px;border-radius:24px;background:rgba(255,255,255,.93);color:#1b2127;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:none}
 #sz-chat.show{display:flex;animation:szpop .25s ease-out}
 #sz-chat img{width:36px;height:36px;border-radius:50%;flex:none}
 #sz-chat b{display:block;font-size:10.5px;opacity:.6;text-transform:uppercase;letter-spacing:.4px}
@@ -63,7 +63,7 @@ const CSS = `
 .sz-btn .sz-ico{width:18px;height:18px}
 /* dialogue */
 #sz-scene{background:linear-gradient(to top,rgba(0,0,0,.6),rgba(0,0,0,0) 55%)}
-#sz-scene .sz-box{position:absolute;left:50%;bottom:calc(var(--sab,0px) + 10px);transform:translateX(-50%);width:min(760px,96vw);display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:16px;background:rgba(12,16,22,.94);border:1px solid rgba(255,255,255,.12);box-shadow:0 6px 24px rgba(0,0,0,.5);box-sizing:border-box}
+#sz-scene .sz-box{position:absolute;left:50%;bottom:calc(var(--sab,0px) + 10px);transform:translateX(-50%);width:min(760px,96vw);display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:16px;background:rgba(12,16,22,.94);border:1px solid rgba(255,255,255,.12);box-shadow:none;box-sizing:border-box}
 #sz-scene .sz-face{width:84px;height:84px;border-radius:14px;flex:none;border:2px solid rgba(255,255,255,.18)}
 #sz-scene .sz-who{font:800 13px system-ui;letter-spacing:.5px;text-transform:uppercase}
 #sz-scene .sz-role{font:500 11px system-ui;opacity:.6;margin-left:6px;text-transform:none;letter-spacing:0}
@@ -73,7 +73,7 @@ const CSS = `
 #sz-scene .sz-dots{margin-right:auto;align-self:center;font-size:11px;opacity:.55}
 #sz-scene .sz-txt{flex:1;min-width:0}
 /* centred cards */
-.sz-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:16px 18px;border-radius:18px;background:rgba(12,16,22,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.sz-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:16px 18px;border-radius:18px;background:rgba(12,16,22,.96);border:1px solid rgba(255,255,255,.12);box-shadow:none}
 .sz-card h2{margin:2px 0 4px;font:900 22px/1.15 system-ui,sans-serif}
 .sz-card .sz-kick{font:800 11px system-ui;letter-spacing:1.4px;text-transform:uppercase}
 .sz-card p{margin:6px 0;opacity:.9}

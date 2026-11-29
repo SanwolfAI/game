@@ -1,15 +1,17 @@
-// Missions: Licence first (it unlocks the jobs), then Mission 1 Uber driver,
-// Mission 2 Truck driver, Mission 3 Minibus taxi driver. Each has 100 levels
+// Jobs (shown to the player as "Jobs" since 29 Nov 2026; the code and files
+// still say missions): Licence first (it unlocks the jobs), then Job 1 Uber
+// driver, Job 2 Truck driver, Job 3 Minibus taxi driver. Each has 100 levels
 // read from src/data/missions/*.json; the level grid shows locked / open /
 // stars. Testing Ground uses the same grid (always open).
 import { screenShell, esc, ico, popup } from './screens.js';
 import { haptic } from '../polish/haptics.js';
 import { MISSIONS, TESTING, missionData, unlockState, levelOpen } from './data.js';
-import { stars, bestLevel, rand } from './store.js';
+import { stars, bestLevel, rand, setStars, addCash } from './store.js';
+import { bribeKind, bribeBoxHtml, setBribedAll, BRIBE_OK, BRIBE_NO } from '../../game/bribe.js';
 import { objective } from './run.js';
 
 export function missionsScreen({ go }) {
-  const root = screenShell('Missions');
+  const root = screenShell('Jobs');
   const body = root.querySelector('.fp-body');
   const render = async () => {
     body.innerHTML = '<p class="fp-note">Loading…</p>';
@@ -21,7 +23,7 @@ export function missionsScreen({ go }) {
       const best = bestLevel(m.id);
       const total = d ? d.levels.length : 100;
       html += `<button class="fp-mcard${u.open ? '' : ' locked'}" data-i="${i}">
-        <span class="fp-mnum">${i === 0 ? 'First' : 'Mission ' + i}</span>
+        <span class="fp-mnum">${i === 0 ? 'First' : 'Job ' + i}</span>
         ${ico(m.icon, 'fp-ico big')}
         <b>${esc(m.short)}</b>
         <small>${u.open ? esc(m.blurb) : ico('lock', 'fp-ico tiny') + esc(u.missing[0])}</small>
@@ -49,7 +51,7 @@ export function missionsScreen({ go }) {
   return { root, enter: render };
 }
 
-export function levelsScreen({ startLevel }) {
+export function levelsScreen({ startLevel, toast = () => {} }) {
   const root = screenShell('Levels');
   const title = root.querySelector('h2');
   const body = root.querySelector('.fp-body');
@@ -94,9 +96,41 @@ export function levelsScreen({ startLevel }) {
           <p class="fp-stars3">★★★ under ${fmt(o.stars.three)} · ★★ under ${fmt(o.stars.two)} · ★ under ${fmt(o.stars.one)}</p>
           <p>Reward: <b>${rand((L.reward && L.reward.cash) || 0)}</b>${s ? ` · best so far ${'★'.repeat(s)}` : ''}</p>
           <p class="fp-ph">Placeholder: the real ${esc(o.real)} for this level is still to be built. For now you drive the distance in time.</p>
-          <div class="fp-prow"><button class="fp-btn ghost" data-act="no">Back</button><button class="fp-btn" data-act="go">${ico('play')}Start</button></div>`,
-          { go: () => startLevel(m.id, n) }
+          <div class="fp-prow"><button class="fp-btn ghost" data-act="no">Back</button><button class="fp-btn" data-act="go">${ico('play')}Start</button></div>
+          ${m.id === 'licence' ? bribeBoxHtml('bribe', 'data-act') : ''}`,
+          {
+            go: () => startLevel(m.id, n),
+            // "The Bribe" (src/game/bribe.js): quiz code passes a questionnaire
+            // level with full marks; the ALL code passes every licence
+            bribe: () => {
+              const inp = document.querySelector('#izk-popup .izk-bribe input');
+              const kind = bribeKind(inp && inp.value);
+              if (!kind) {
+                toast(BRIBE_NO);
+                if (inp) inp.value = '';
+                return false;
+              }
+              if (kind === 'quiz') {
+                if (L.stage !== 'quiz') {
+                  toast('That code only passes a questionnaire level.');
+                  return false;
+                }
+                const had = stars(m.id, n);
+                setStars(m.id, n, 3);
+                if (!had && L.reward && L.reward.cash) addCash(L.reward.cash);
+              } else {
+                setBribedAll();
+                try {
+                  window.__izk?.fares?.licence?.passAll();
+                } catch {}
+              }
+              toast(BRIBE_OK);
+              render(params);
+            }
+          }
         );
+        const bi = document.querySelector('#izk-popup .izk-bribe input');
+        if (bi) bi.addEventListener('keydown', (e) => e.key === 'Enter' && document.querySelector('#izk-popup .izk-bribe [data-act="bribe"]')?.click());
       });
     }
     const nx = body.querySelector('.fp-lv.next');

@@ -2,6 +2,7 @@
 // Small JSON files, fetched once when a screen first needs them.
 import { VEHICLE_TYPES } from '../../game/models.js';
 import { stars, bestLevel, gameLicence } from './store.js';
+import { bribedAll } from '../../game/bribe.js';
 
 const cache = new Map();
 export function json(path) {
@@ -36,7 +37,7 @@ export function playableCars() {
 }
 
 export const MISSIONS = [
-  { id: 'licence', file: 'licence', short: 'Licence', icon: 'id', blurb: 'Learner, driving test, PrDP and code C. Comes first: it unlocks the jobs.' },
+  { id: 'licence', file: 'licence', short: 'Licence', icon: 'id', blurb: 'Learner, driving test (Code 10), PrDP and Code 14 (truck test). Comes first: it unlocks the jobs.' },
   { id: 'uber', file: 'uber', short: 'Uber driver', icon: 'phone', blurb: 'Pick up riders around Durban and keep your rating high.' },
   { id: 'truck', file: 'truck', short: 'Truck driver', icon: 'truck', blurb: 'Deliver cargo without bumps. Bigger loads, longer trips.' },
   { id: 'taxi', file: 'taxi', short: 'Minibus taxi driver', icon: 'bus', blurb: 'Load at the rank, drop stop to stop, hit the owner\u2019s target.' }
@@ -53,14 +54,18 @@ export function dailyData() {
 
 // Licence gates (licence.json rules.gates): learner 10, driving 30, PrDP 60,
 // code C 80. Passing the real test in the world (driving school) counts too.
-const GATES = { learner: 10, driving: 30, prdp: 60, codeC: 80 };
+// SA licence codes: Code 10 from the first driving test; the Truck job needs
+// Code 14, a separate later test taken in a truck (Licence level 80)
+const GATES = { learner: 10, driving: 30, prdp: 60, code14: 80 };
 function reqMet(req) {
+  if (bribedAll()) return true; // "The Bribe" ALL code: Uber, Truck and Taxi open
   const [mission, what] = req.split(':');
   if (mission === 'licence') {
     const gl = gameLicence();
     if (what === 'driving' && gl.code10) return true;
     if (what === 'learner' && (gl.learner || gl.code10)) return true;
     if (what === 'prdp' && gl.prdp) return true;
+    if (what === 'code14' && gl.code14) return true;
     return bestLevel('licence') >= (GATES[what] || 999);
   }
   return bestLevel(mission) >= Number(what || 1);
@@ -68,10 +73,10 @@ function reqMet(req) {
 
 // requirement text in plain words
 const REQ_TEXT = {
-  'licence:driving': 'Pass the driving test (Licence level 30)',
+  'licence:driving': 'Pass the driving test, Code 10 (Licence level 30)',
   'licence:learner': 'Pass the learner test (Licence level 10)',
   'licence:prdp': 'Get your PrDP (Licence level 60)',
-  'licence:codeC': 'Get code C (Licence level 80)'
+  'licence:code14': 'Get Code 14 (truck test)'
 };
 export function reqText(req) {
   if (REQ_TEXT[req]) return REQ_TEXT[req];

@@ -57,9 +57,7 @@
         background: var(--panel);
         border: 1px solid var(--edge);
         border-radius: 14px;
-        backdrop-filter: blur(7px);
-        -webkit-backdrop-filter: blur(7px);
-        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32);
+        box-shadow: none;
       }
 
       #hud { position: absolute; inset: 0; pointer-events: none; }
@@ -292,8 +290,6 @@
         color: var(--ink);
         background: rgba(12, 22, 32, 0.55);
         border: 1px solid var(--edge);
-        backdrop-filter: blur(4px);
-        -webkit-backdrop-filter: blur(4px);
         touch-action: none;
       }
       #touch .tbtn.active { background: rgba(255, 207, 92, 0.34); }
@@ -338,8 +334,8 @@
         background: radial-gradient(circle, rgba(12, 22, 32, 0) 58%, rgba(12, 22, 32, 0.28) 62%, rgba(12, 22, 32, 0) 72%);
       }
       #t-wheel-inner { position: absolute; inset: 0; will-change: transform; }
-      #t-wheel-inner svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45)); }
-      #t-wheel.active #t-wheel-inner svg { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55)) brightness(1.08); }
+      #t-wheel-inner svg { width: 100%; height: 100%; display: block; filter: none; }
+      #t-wheel.active #t-wheel-inner svg { filter: none; }
 
       /* ---- Pedals: brushed aluminium with rubber grip strips ---- */
       #touch .pedal {
@@ -353,7 +349,7 @@
         background:
           repeating-linear-gradient(180deg, rgba(20, 22, 25, 0.55) 0 5px, rgba(0, 0, 0, 0) 5px 11px) 10% 12% / 80% 70% no-repeat,
           linear-gradient(160deg, #e3e8ec 0%, #a8b0b6 45%, #868e94 100%);
-        box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.18), 0 6px 14px rgba(0, 0, 0, 0.45);
+        box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.18);
         transform-origin: 50% 100%;
         transform: perspective(320px) rotateX(calc(var(--press) * 24deg)) scale(calc(1 - var(--press) * 0.05));
         color: #1b2127;
@@ -452,7 +448,7 @@
         position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
         width: min(360px, 92vw); max-height: 92vh; overflow: auto; padding: 12px 14px;
         border-radius: 14px; background: rgba(12, 14, 18, 0.96); color: #eee;
-        font: 14px/1.45 system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        font: 14px/1.45 system-ui, sans-serif; box-shadow: none;
       }
       .pop-btn {
         display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 9px 12px;
@@ -479,6 +475,11 @@
       .k53-opt.picked { border-color: #ffd21a; background: #3a3420; }
       .k53-foot { display: flex; gap: 8px; }
       .k53-foot .pop-btn { flex: 1; font-size: 13px; }
+      /* The Bribe: a small code box on the K53 test, the desk and Licence levels */
+      .izk-bribe { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; opacity: 0.85; }
+      .izk-bribe span { white-space: nowrap; font-style: italic; color: #ffd21a; }
+      .izk-bribe input { flex: 1; min-width: 0; max-width: 160px; height: 30px; padding: 0 8px; border: 1px solid rgba(255,255,255,0.25); border-radius: 7px; background: rgba(0,0,0,0.35); color: #fff; font: 13px system-ui, sans-serif; }
+      .izk-bribe .pop-btn { width: auto; min-height: 30px; margin: 0; padding: 0 12px; font-size: 12px; }
       .k53-res { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 14px; }
       .k53-res td { padding: 7px 6px; border-bottom: 1px solid #2c333b; }
       .k53-res td:nth-child(2) { font-weight: 800; white-space: nowrap; }
@@ -498,7 +499,7 @@
         border: 2px solid rgba(255,255,255,0.28); pointer-events: none; }
       #t-joy::after { content: ""; position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed rgba(255,255,255,0.22); }
       #t-joy-knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
-        background: radial-gradient(circle at 40% 35%, #f6f8fa, #b7c0c8 70%, #8d969e); box-shadow: 0 4px 10px rgba(0,0,0,0.45); will-change: transform; }
+        background: radial-gradient(circle at 40% 35%, #f6f8fa, #b7c0c8 70%, #8d969e); box-shadow: none; will-change: transform; }
       #t-joy.active { border-color: rgba(255,207,92,0.7); }
       #touch #t-run { right: 18px; bottom: 20px; width: 88px; height: 88px; flex-direction: column; font-size: 16px; letter-spacing: 1px; gap: 6px; }
       #t-stam { width: 54px; height: 6px; border-radius: 4px; background: rgba(255,255,255,0.18); overflow: hidden; }
@@ -575,7 +576,7 @@
       /* ---- HUD icons (24 Nov 2026, Bheko: "no names, icons like a camera
          icon for cam, all HD"). Inline SVG from the sprite at the top of
          <body>, so they stay sharp at any pixel ratio. ---- */
-      #touch .ico { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; flex: none; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55)); }
+      #touch .ico { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; flex: none; filter: none; }
       #touch .tbtn.small .ico { width: 24px; height: 24px; }
       #touch #t-hand .ico, #touch #t-horn .ico { width: 30px; height: 30px; }
       #touch #t-signals .ico { width: 22px; height: 22px; }
@@ -617,7 +618,7 @@
            centre mirror stays clear below. */
         #place { display: flex; flex-direction: column; justify-content: center; left: calc(var(--sl) + 90px); top: calc(var(--e) + 4px);
           width: max-content; max-width: 150px; min-width: 0; height: 36px; box-sizing: border-box; padding: 3px 11px 4px;
-          border-radius: 18px; border: 0; background: rgba(10, 16, 24, 0.42); box-shadow: none; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); pointer-events: none; }
+          border-radius: 18px; border: 0; background: rgba(10, 16, 24, 0.42); box-shadow: none; pointer-events: none; }
         #place #street { order: 1; margin: 0; max-width: 128px; font-size: 11.5px; font-weight: 700; line-height: 1.2; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
         #place #street::before { content: none; }
         #place #place-name { order: 2; max-width: 128px; font-size: 9.5px; font-weight: 600; line-height: 1.2; letter-spacing: 0.4px; color: var(--accent);
@@ -643,7 +644,7 @@
         #touch #t-menu.open .ico { filter: none; }
         /* bigger wheel by default (28 Nov 2026, Sandile); Settings > Controls > Edit layout resizes it */
         #t-wheel { left: var(--sl); bottom: var(--e); width: 150px; height: 150px; }
-        #t-wheel.honk #t-wheel-inner svg { filter: drop-shadow(0 0 10px rgba(255, 207, 92, 0.9)); }
+        #t-wheel.honk #t-wheel-inner svg { filter: none; }
         #t-gas { right: var(--sr); bottom: var(--e); width: 54px; height: 108px; }
         #t-brake { right: calc(var(--sr) + 62px); bottom: var(--e); width: 70px; height: 84px; }
         #t-gear { right: calc(var(--sr) + 140px); bottom: var(--e); gap: 3px; padding: 4px; }

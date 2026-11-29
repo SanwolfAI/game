@@ -525,11 +525,11 @@ missionFile(
   'licence',
   'Licence',
   {
-    unlock: { required: true, locks: ['uber', 'truck', 'taxi'], note: 'Licence comes first: Uber, Truck and Taxi missions stay locked until the learner level (10) and the driving test (level 30) are passed. PrDP (level 60) is needed for Taxi, code C (level 80) for Truck.' },
+    unlock: { required: true, locks: ['uber', 'truck', 'taxi'], note: 'Licence comes first: Uber, Truck and Taxi jobs stay locked until the learner level (10) and the driving test, Code 10 (level 30), are passed. PrDP (level 60) is needed for Taxi, Code 14 (truck test, level 80) for Truck.' },
     rules: {
       ...MISSION_COMMON,
-      stages: 'levels 1-10 learner quiz (K53 questions), 11-30 yard skills, 31-60 road drives, 61-100 advanced (PrDP, code C, night/rain, freeway)',
-      gates: { learner: 10, driving: 30, prdp: 60, codeC: 80 },
+      stages: 'levels 1-10 learner quiz (K53 questions), 11-30 yard skills, 31-60 road drives, 61-100 advanced (PrDP, Code 14 truck test, night/rain, freeway)',
+      gates: { learner: 10, driving: 30, prdp: 60, code14: 80 },
       faults: 'max faults allowed drops from 12 to 2',
       reward: 'R50 + R10 per level (+ licence card at gate levels)'
     },
@@ -537,7 +537,7 @@ missionFile(
   },
   (n, d, R) => {
     const stage = n <= 10 ? 'quiz' : n <= 30 ? 'yard' : n <= 60 ? 'road' : 'advanced';
-    const gate = n === 10 ? 'learner' : n === 30 ? 'driving' : n === 60 ? 'prdp' : n === 80 ? 'codeC' : null;
+    const gate = n === 10 ? 'learner' : n === 30 ? 'driving' : n === 60 ? 'prdp' : n === 80 ? 'code14' : null;
     const skill = stage === 'quiz' ? ['vehicle controls', 'road signs', 'rules of the road'][(n - 1) % 3] : LICENCE_SKILLS[(n * 7 + Math.floor(R() * 3)) % LICENCE_SKILLS.length];
     const lv = { n, difficulty: d, tier: tier(n), stage, skill };
     if (stage === 'quiz') {
@@ -560,7 +560,7 @@ missionFile(
 
 missionFile(
   'uber',
-  'Mission 1: Uber driver',
+  'Job 1: Uber driver',
   {
     unlock: { requires: ['licence:driving'], note: 'Needs the driving licence (Licence level 30).' },
     rules: {
@@ -594,9 +594,9 @@ const CARGO = [
 ];
 missionFile(
   'truck',
-  'Mission 2: Truck driver',
+  'Job 2: Truck driver',
   {
-    unlock: { requires: ['licence:codeC', 'uber:20'], note: 'Needs code C (Licence level 80) and Uber level 20.' },
+    unlock: { requires: ['licence:code14', 'uber:20'], note: 'Needs Code 14 (truck test, Licence level 80) and Uber level 20.' },
     rules: {
       ...MISSION_COMMON,
       trip: 'distance 3 km (level 1) to ~42 km (level 100), often from the harbour (bayhead) or industrial areas',
@@ -624,7 +624,7 @@ missionFile(
 const RANKS = ['Durban station', 'Berea Road', 'Warwick', 'Umlazi Mega City', 'KwaMashu', 'Chatsworth Centre', 'Pinetown', 'Isipingo', 'Phoenix Plaza', 'Clermont', 'Lamontville', 'Bridge City'];
 missionFile(
   'taxi',
-  'Mission 3: Minibus taxi driver',
+  'Job 3: Minibus taxi driver',
   {
     unlock: { requires: ['licence:prdp', 'uber:10'], note: 'Needs a PrDP (Licence level 60) and Uber level 10. Uses the Quantum.' },
     rules: {

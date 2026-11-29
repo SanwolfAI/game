@@ -1,4 +1,6 @@
-// Settings (front page and the in-game pause menu reach the same screen):
+// Settings. The in-game pause menu opens a SMALL version (29 Nov 2026, owner):
+// sound, volumes, vibration, steering type, sensitivity and control size /
+// place only. The front page shows the full screen below:
 // General - sound, volumes, vibration, mirrors, FPS counter, sensitivity,
 // tutorial, safe mode; Controls - steering type (wheel / buttons / tilt),
 // tilt centre and amount, and Edit layout (size + position of each control).
@@ -34,6 +36,7 @@ export function settingsScreen({ go, onTutorial }) {
   const root = screenShell('Settings', { cash: false });
   const body = root.querySelector('.fp-body');
   let tab = 'general';
+  let lite = false; // the small in-game version
 
   const seg = (name, opts, cur) =>
     `<div class="fp-seg" data-name="${name}">${opts.map(([v, label, sub]) => `<button data-v="${v}" class="${v === cur ? 'on' : ''}">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</button>`).join('')}</div>`;
@@ -42,8 +45,23 @@ export function settingsScreen({ go, onTutorial }) {
 
   function render() {
     const p = prefs();
-    let html = `<div class="fp-tabs"><button data-tab="general" class="${tab === 'general' ? 'on' : ''}">General</button><button data-tab="controls" class="${tab === 'controls' ? 'on' : ''}">Controls</button></div><div class="fp-setlist">`;
-    if (tab === 'general') {
+    let html = '';
+    if (lite) {
+      html += '<div class="fp-setlist">';
+      html += row('Sound', seg('sound', [['on', 'On'], ['off', 'Off']], isMuted() ? 'off' : 'on'));
+      html += row('Volume', range('all', getVolume('all')));
+      html += row('Engine volume', range('engine', getVolume('engine')));
+      html += row('Vibration', seg('haptics', [['on', 'On'], ['off', 'Off']], p.haptics ? 'on' : 'off'));
+      html += row('Steering', seg('controls', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], p.controls));
+      if (p.controls === 'tilt') html += row('Tilt', '<button class="fp-btn small" data-x="centre">Centre</button>');
+      html += row('Steering sensitivity', `<div class="fp-step" data-step="sens"><button data-d="-0.1">−</button><b>${sens().toFixed(1)}×</b><button data-d="0.1">+</button></div>`);
+      html += row('Control size', '<div class="fp-inline"><button class="fp-btn small" data-x="layout">Edit layout</button><button class="fp-btn small ghost" data-x="reset">Reset</button></div>');
+      html += '</div>';
+    }
+    if (!lite) html += `<div class="fp-tabs"><button data-tab="general" class="${tab === 'general' ? 'on' : ''}">General</button><button data-tab="controls" class="${tab === 'controls' ? 'on' : ''}">Controls</button></div><div class="fp-setlist">`;
+    if (lite) {
+      // (built above)
+    } else if (tab === 'general') {
       html += row('Sound', seg('sound', [['on', 'On'], ['off', 'Off']], isMuted() ? 'off' : 'on'));
       html += row('Volume', range('all', getVolume('all')));
       html += row('Engine volume', range('engine', getVolume('engine')), 'engine and traffic');
@@ -62,7 +80,7 @@ export function settingsScreen({ go, onTutorial }) {
       html += row('Steering sensitivity', `<div class="fp-step" data-step="sens"><button data-d="-0.1">−</button><b>${sens().toFixed(1)}×</b><button data-d="0.1">+</button></div>`);
       html += row('Control layout', '<div class="fp-inline"><button class="fp-btn small" data-x="layout">Edit layout</button><button class="fp-btn small ghost" data-x="reset">Reset</button></div>', 'size and place of the wheel, pedals, gears');
     }
-    html += '</div>';
+    if (!lite) html += '</div>';
     body.innerHTML = html;
 
     for (const b of body.querySelectorAll('[data-tab]')) {
@@ -132,6 +150,10 @@ export function settingsScreen({ go, onTutorial }) {
     root,
     enter(params = {}) {
       if (params.tab) tab = params.tab;
+      // the pause menu asks for the small version; Back from Edit layout
+      // comes back here without params and keeps it
+      if (params.lite !== undefined) lite = !!params.lite;
+      else if (!params.keep) lite = false;
       render();
     }
   };

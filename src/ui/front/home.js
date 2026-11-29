@@ -1,5 +1,5 @@
 // The front page: your car in the garage in the middle, modes on the left
-// (Career, Missions, Testing Ground), shop on the right (Dealer, Tune, Daily
+// (Career, Jobs, Testing Ground), shop on the right (Dealer, Tune, Daily
 // Reward), Free drive at the bottom, cash and Settings at the top. Layout
 // like most Android driving games (Car Parking Multiplayer, Real Racing,
 // Drive Zone): landscape, big thumb buttons at the edges, car centre stage.
@@ -23,7 +23,7 @@ export function homeScreen({ go, play, hasSave }) {
     </div>
     <div class="fp-col fp-left">
       <button class="fp-tile fp-career" data-go="career">${ico('book')}<b>Career</b><small>Story: Ntombi Ebomvu</small></button>
-      <button class="fp-tile" data-go="missions">${ico('flag')}<b>Missions</b><small class="fp-msub">Licence first</small></button>
+      <button class="fp-tile" data-go="missions">${ico('flag')}<b>Jobs</b><small class="fp-msub">Licence first</small></button>
       <button class="fp-tile" data-go="testing">${ico('cone')}<b>Testing Ground</b><small>100 levels</small></button>
     </div>
     <div class="fp-col fp-right">
