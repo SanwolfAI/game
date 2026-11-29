@@ -57,10 +57,13 @@ const STRONG = /Adreno.*\b(6[4-9]\d|7\d\d|8\d\d)\b|Mali-G(7[1-9]|610|615|710|715
 // Internal safety level from device signals: 0 = strong, 1 = mid,
 // 2 = budget. Never shown to the player.
 export function detectSafety(mobile) {
-  const dpr = devicePixelRatio || 1;
-  const mem = navigator.deviceMemory || 0; // GB, Chrome/WebView only
-  const cores = navigator.hardwareConcurrency || 0;
-  const px = (screen.width || innerWidth) * (screen.height || innerHeight) * dpr * dpr;
+  // (guarded: node test scripts import this file without a window)
+  const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+  const nav = typeof navigator === 'object' && navigator ? navigator : {};
+  const scr = typeof screen === 'object' && screen ? screen : {};
+  const mem = nav.deviceMemory || 0; // GB, Chrome/WebView only
+  const cores = nav.hardwareConcurrency || 0;
+  const px = (scr.width || (typeof innerWidth === 'number' ? innerWidth : 0)) * (scr.height || (typeof innerHeight === 'number' ? innerHeight : 0)) * dpr * dpr;
   const gpu = gpuName();
   const signals = { dpr, mem, cores, px: Math.round(px), gpu };
   let level;
@@ -82,7 +85,11 @@ export const BUDGET_PX_CAP = 1.5;
 // auto-tune may go down to 0.6 when everything else is already trimmed, and
 // back up again with headroom.
 export const MOBILE_BUDGET_PX = 1;
-export const POWERVR_PX = 0.75;
+// 29 Nov 2026 (debug pass, owner on the Hisense: "the whole picture is
+// fuzzy"): 0.75 was too soft once the freeze was fixed. PowerVR now starts
+// at the same 1 drawing pixel per CSS pixel as other budget phones; the
+// auto-tune still lowers it (to MIN_PX) only when the frame rate really falls.
+export const POWERVR_PX = 1;
 export const MIN_PX = 0.6;
 let pxCap = PX_CAP; // lowered below on budget phones
 let pxLive = Infinity; // auto-tune's own cap (main.js gfxAdapt), never above pxCap
@@ -139,7 +146,8 @@ function frozeLastTime() {
   }
 }
 
-const MOBILE_UA = /Android|Mobi|iPhone|iPad/i.test(navigator.userAgent || '') || ((navigator.maxTouchPoints || 0) > 0 && Math.min(screen.width, screen.height) < 900);
+const NAV = typeof navigator === 'object' && navigator ? navigator : {};
+const MOBILE_UA = /Android|Mobi|iPhone|iPad/i.test(NAV.userAgent || '') || ((NAV.maxTouchPoints || 0) > 0 && typeof screen === 'object' && Math.min(screen.width, screen.height) < 900);
 const det = detectSafety(MOBILE_UA);
 const rescued = frozeLastTime();
 let level = Math.min(3, det.level + (rescued ? 1 : 0));
