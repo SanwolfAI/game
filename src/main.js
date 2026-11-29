@@ -304,7 +304,12 @@ async function main() {
   document.getElementById('app').appendChild(renderer.domElement);
   // crisp frames: edge smoothing + light sharpen in one pass, always on in the
   // HD mode (?sharp=0 turns it off for debugging only)
-  const sharp = new Sharpen(renderer, { off: new URLSearchParams(location.search).get('sharp') === '0' });
+  // PowerVR phones (Hisense E32 Pro, debug pass 30 Nov 2026): no extra
+  // full-screen pass. The scene is drawn straight to the screen: one less
+  // offscreen picture per frame for a tile GPU, and no FXAA softening the
+  // already low-resolution picture (the owner found it fuzzy). ?sharp=1 forces it on.
+  const sharpQ = new URLSearchParams(location.search).get('sharp');
+  const sharp = new Sharpen(renderer, { off: sharpQ === '0' || (GFX.powervr && sharpQ !== '1') });
 
   const scene = new THREE.Scene();
   const skyDay = new THREE.Color(0x9fc6e2);

@@ -175,7 +175,9 @@ export const GFX = {
   // a PowerVR phone starts with the lightest safety budget (shorter draw
   // range, fewer people / cars, thinner grass and trees, no blob shadows) but
   // keeps street life; main.js still restores with headroom
-  caps: MOBILE_UA && POWERVR ? { ...hdCaps(3), streetLife: true } : hdCaps(level),
+  // (debug pass, 30 Nov 2026: 7 fps in the driver view in KwaMashu) the
+  // three car mirrors take turns redrawing every 6th frame instead of every 3rd
+  caps: MOBILE_UA && POWERVR ? { ...hdCaps(3), streetLife: true, mirrorEvery: 6 } : hdCaps(level),
   budget: level >= 2,
   powervr: POWERVR,
   // live safety values read by other modules each frame (main.js sets them)
