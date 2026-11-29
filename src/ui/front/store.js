@@ -23,7 +23,13 @@ export function state() {
   try {
     s = JSON.parse(localStorage.getItem(KEY) || 'null');
   } catch {}
-  cache = s && s.v === 1 ? { ...fresh(), ...s } : fresh();
+  cache = s && typeof s === 'object' && s.v === 1 ? { ...fresh(), ...s } : fresh();
+  // a damaged save (wrong types) must not crash the front page
+  const f = fresh();
+  if (!Array.isArray(cache.owned)) cache.owned = f.owned;
+  if (!Array.isArray(cache.items)) cache.items = [];
+  for (const k of ['tune', 'paints', 'prog']) if (!cache[k] || typeof cache[k] !== 'object') cache[k] = {};
+  if (!cache.daily || typeof cache.daily !== 'object') cache.daily = f.daily;
   for (const id of STARTER_CARS) if (!cache.owned.includes(id)) cache.owned.push(id);
   return cache;
 }
