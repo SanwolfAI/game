@@ -578,8 +578,16 @@ export class Bicycle {
     const fz = Math.cos(this.yaw);
     const prev = this.y;
     const surf = this.roads.surfaceAt(this.x, this.z, prev, this.surfRoad, fx, fz);
-    if (surf.pc) this.surfRoad = surf.pc.road;
-    else if (!surf.onRoad) this.surfRoad = null;
+    // remember the road for a moment when its surface is lost (a seam, the
+    // deck edge): forgetting it at once dropped the car under bridge decks
+    // it could then never climb back onto (debug pass, 29 Nov 2026)
+    if (surf.pc) {
+      this.surfRoad = surf.pc.road;
+      this.surfLost = 0;
+    } else if (!surf.onRoad) {
+      this.surfLost = (this.surfLost || 0) + dt;
+      if (!dt || this.surfLost > 1.5) this.surfRoad = null;
+    }
     const t = surf.y;
     if (prev === null || !dt) this.y = t;
     else this.y = prev + clamp(t - prev, -6 * dt, Math.max(0.3, 8 * dt));

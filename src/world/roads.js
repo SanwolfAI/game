@@ -49,6 +49,8 @@ const KEY_SCALE = 4; // 4 m node snapping for the traffic graph (unchanged from 
 export const ROAD_LIFT = 0.3; // asphalt sits this far above the terrain
 const MARK_LIFT = 0.035; // paint above asphalt
 export const KERB_H = 0.16;
+// a road deck closer than this above the car is cutting through it (see surfaceAt)
+const DECK_INSIDE = 3.0;
 export const WALK_W = 1.9;
 export const CHUNK = 400; // render chunk size (m)
 const DETAIL_IN = 520; // build markings/sidewalks within this distance
@@ -1768,6 +1770,8 @@ export class RoadNetwork {
     let found = false;
     let nearRoad = false;
     let walkY = -Infinity;
+    // a road deck cutting through the car (debug pass, 29 Nov 2026): see below
+    let lowDeck = null;
     out.deck = false;
     out.pc = null;
     out.lateral = 0;
@@ -1780,7 +1784,10 @@ export class RoadNetwork {
       // carriageway or flyover with the same ref/heading must not pull the car up.
       const same = pc !== null && prevRoad !== null && linked(pc, prevRoad) && (aligned || pc.road === prevRoad || (pc.road.name !== '' && pc.road.name === prevRoad.name) || (pc.road.ref !== '' && pc.road.ref === prevRoad.ref));
       if (prevY === null) score = y; // lowest layer when unknown
-      else if (y > prevY + (same ? 4.5 : 1.4)) return;
+      else if (y > prevY + (same ? 4.5 : 1.4)) {
+        if (pc && y <= prevY + DECK_INSIDE && (!lowDeck || y < lowDeck.y)) lowDeck = { y, deck, pc, lat };
+        return;
+      }
       else score = Math.abs(y - prevY) - (same ? 5 : 0);
       if (score < bestScore) {
         bestScore = score;
@@ -1835,6 +1842,27 @@ export class RoadNetwork {
       found = false;
       out.deck = false;
       out.pc = null;
+    }
+    // Bridges / raised roads (owner, 29 Nov 2026: "I can't drive on bridges",
+    // the car half sunk in the road like a blue arch, or gone under it): once
+    // the car lost the deck for one frame (a seam, the edge of the deck, a
+    // restore that picked the lower layer) it dropped to the ground and the
+    // deck above was then "too high to climb" for the rest of the bridge, so
+    // it drove INSIDE the road. A deck less than DECK_INSIDE above the car
+    // cannot be an underpass (the car would stick through it), so when the
+    // car is on the ground there it goes back on top of the deck. Real
+    // underpasses are higher than that (roads are lifted ~4 m over others),
+    // so you can still drive under bridges; a car already on a road keeps it
+    // (a ramp starting beside the main road does not pull you up).
+    // (only for a moving car / bike, which passes its heading: props, rails
+    // and people placed at build time keep the old rule)
+    if (lowDeck && !found && prevY !== null && (hx !== 0 || hz !== 0)) {
+      bestY = lowDeck.y;
+      found = true;
+      out.deck = lowDeck.deck;
+      out.pc = lowDeck.pc;
+      out.lateral = lowDeck.lat;
+      out.hw = lowDeck.pc.hw;
     }
     out.y = bestY;
     out.onRoad = found;

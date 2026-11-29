@@ -6,7 +6,7 @@
 // For now it runs NEXT TO the normal loader: the full map is still built at
 // boot from durban-game.json, and this only loads/unloads the per-township
 // data and exposes it (window.__izkStream for testing). Building and freeing
-// road/landuse meshes per township is the next step (see README Roadmap).
+// road/landuse meshes per township is the next step (see README "Next plan").
 //
 // No THREE / DOM imports, so scripts/check-split.mjs runs it in Node.
 

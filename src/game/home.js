@@ -102,9 +102,18 @@ export class Homes {
       const ok = this.w.r - o.price >= 1110;
       h += `<button data-id="${o.id}" ${ok ? '' : 'disabled'} style="display:flex;justify-content:space-between;align-items:center;width:100%;min-height:48px;margin-top:6px;padding:8px 10px;border:0;border-radius:9px;background:${ok ? '#22272e' : '#191b1f'};color:${ok ? '#eee' : '#777'};font:14px system-ui;text-align:left"><span><b>${o.area}</b><br><span style="opacity:.75">${o.kind}</span></span><b style="color:#ffd21a">${R(o.price)}</b></button>`;
     }
+    // dead end fix (debug pass, 29 Nov 2026): money spent at the Dealer or on
+    // Tune before the first drive can leave every house greyed out, and this
+    // popup has no other way out. Then it offers to come back later.
+    const none = !this.list.some((o) => this.w.r - o.price >= 1110);
+    if (none) h += `<div style="margin-top:10px;opacity:.85">Not enough money for a house yet. Earn some on the road and buy one later.</div><button data-skip="1" style="width:100%;min-height:48px;margin-top:8px;border:0;border-radius:9px;background:#2e7d4f;color:#fff;font:700 15px system-ui">Not now</button>`;
     box.innerHTML = h;
     p.appendChild(box);
     registerDialog(p); // top layer; game input pauses while you choose
+    box.querySelector('[data-skip]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      p.remove();
+    });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-id]');
       if (!b || b.disabled) return;

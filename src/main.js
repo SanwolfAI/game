@@ -304,7 +304,12 @@ async function main() {
   document.getElementById('app').appendChild(renderer.domElement);
   // crisp frames: edge smoothing + light sharpen in one pass, always on in the
   // HD mode (?sharp=0 turns it off for debugging only)
-  const sharp = new Sharpen(renderer, { off: new URLSearchParams(location.search).get('sharp') === '0' });
+  // PowerVR phones (Hisense E32 Pro, debug pass 30 Nov 2026): no extra
+  // full-screen pass. The scene is drawn straight to the screen: one less
+  // offscreen picture per frame for a tile GPU, and no FXAA softening the
+  // already low-resolution picture (the owner found it fuzzy). ?sharp=1 forces it on.
+  const sharpQ = new URLSearchParams(location.search).get('sharp');
+  const sharp = new Sharpen(renderer, { off: sharpQ === '0' || (GFX.powervr && sharpQ !== '1') });
 
   const scene = new THREE.Scene();
   const skyDay = new THREE.Color(0x9fc6e2);
@@ -614,6 +619,7 @@ void main(){
   // taxi rank fares (real OSM ranks) and the rand wallet
   let fares = null;
   let homePickPending = false; // new game + front page: pick a house on first play
+  let homePickSoon = false; // the picker opens in a moment
   try {
     fares = new Fares(groundsData, { hf, roads, gps, hud });
     scene.add(fares.group);
@@ -1272,6 +1278,9 @@ void main(){
     };
     // with the front page the house picker waits until you first play Free
     // drive or Career (window.__izk.homePick), never over the menus or a level
+    // the school desk waits for the house picker (it used to pop up first
+    // and then sit underneath the picker)
+    fares.licence.holdDesk = () => homePickPending || homePickSoon;
     if (window.__izkFrontHold) homePickPending = fares.homes.list.length > 0;
     else if (fares.homes.list.length) setTimeout(() => fares.homes.choose(), 1200);
     else setTimeout(() => hud.toast('First stop: your licence. Walk into the yellow ring at the school.', 5), 2500);
@@ -1752,7 +1761,11 @@ void main(){
   window.__izk.homePick = () => {
     if (!homePickPending || (fares && fares.homes.home)) return false;
     homePickPending = false;
-    setTimeout(() => fares.homes.choose(), 600);
+    homePickSoon = true;
+    setTimeout(() => {
+      homePickSoon = false;
+      fares.homes.choose();
+    }, 600);
     return true;
   };
   window.__izk.seatInCar = () => {

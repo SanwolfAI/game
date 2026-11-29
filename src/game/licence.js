@@ -299,7 +299,10 @@ export class Licence {
         }
       }
       // (not over another popup, e.g. the house picker on a new game)
-      if (hit && this.near !== hit && !dialogOpen()) {
+      // nor behind the front page / menus (a new game starts at the school:
+      // the desk opened behind the loading screen and then sat under the
+      // house picker on Free drive)
+      if (hit && this.near !== hit && !dialogOpen() && !document.body.classList.contains('front-on') && !(this.holdDesk && this.holdDesk())) {
         this.near = hit;
         this.#open(hit);
       } else if (!hit && this.near && Math.hypot(this.near.x - ent.x, this.near.z - ent.z) > NEAR + 6) {

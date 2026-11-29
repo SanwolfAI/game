@@ -84,7 +84,10 @@ export class Player {
     if (fy !== null && fy !== undefined) return (this.y = fy);
     if (!this.roads) return this.hf.heightAt(this.x, this.z);
     const prev = this.y ?? null;
-    this.y = this.roads.surfaceAt(this.x, this.z, prev).y;
+    // the heading lets surfaceAt lift you back onto a road deck that would
+    // otherwise cut through you (same bridge rule as the car, roads.js)
+    const yaw = this.yaw || 0;
+    this.y = this.roads.surfaceAt(this.x, this.z, prev, null, Math.sin(yaw) || 1e-6, Math.cos(yaw)).y;
     return this.y;
   }
 
