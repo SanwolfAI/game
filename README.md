@@ -50,7 +50,7 @@ Next, in order:
 
 Version 2 adds on-foot careers (nurse, doctor, security, cop), health and hunger.
 
-## Roadmap
+## Next plan
 
 The plan, in order. **After each finished step, update its status and % here.**
 
@@ -65,6 +65,7 @@ Status: ✅ Done · 🟡 In progress · ⬜ Not started
 | 5 | **Controls.** Bigger steering wheel by default, resize and drag the controls, choose wheel / buttons / tilt, all saved on the phone. Done in the front-page draft PR (Settings > Controls > Edit layout); not yet tested on a phone. | 🟡 In progress 80% (draft PR) |
 | 6 | **Performance / freeze fix** (8 fps and whole-phone freeze on the Hisense E32 Pro, 29 Nov 2026). One WebGL context for the whole app (the front-page garage no longer makes a second one with antialiasing), nothing drawn behind menus, city built once at start, lower drawing resolution on budget / PowerVR phones, no blur / heavy shadows in menus and HUD, CPU copies of big city meshes freed after upload, free starter car, Career and Licence playable from the start. Draft PR; measured in a headless browser only, **not yet tested on a phone**. | 🟡 In progress 70% (draft PR, needs phone test) |
 | 7 | **Other backlog.** Mall interiors, houses for Umlazi, Chatsworth, Clermont, Lamontville and Wentworth, fence collision, Durban North wall texture, real car sounds, credits screen. | ⬜ Not started 0% |
+| 8 | **Full debug pass** (29 Nov 2026). Tested the live web build in a headless phone-sized browser: every front-page button, Jobs and Licence levels, Testing Ground, Dealer, Tune, Daily Reward, Settings, the pause menu and Home, the driving school desk and The Bribe. Fixed: popups stacking on top of each other (school desk, house picker, pause menu), a house picker with no way out, the front-page garage drawing two cars at once and looking blocky, the picture too soft on PowerVR phones, and cars sinking into bridges and raised roads. Draft PR; **not yet tested on a phone**. | 🟡 In progress 70% (draft PR, needs phone test) |
 
 ### Step 2 in detail: split world data
 
