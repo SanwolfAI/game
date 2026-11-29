@@ -18,7 +18,12 @@
 import * as THREE from '../../../vendor/three/three.module.js';
 import { loadCarModels, playerCarModel } from '../../game/carModels.js';
 
-const MAX_W = 960; // picture size cap (device pixels): sharp enough, cheap to read back
+// picture size cap (device pixels). Debug pass 29 Nov 2026: the picture
+// used to be capped at the game's own drawing buffer, which on a budget
+// phone is ~1 pixel per CSS pixel (less on PowerVR): the car came out
+// blocky. Now it is drawn at the screen's real resolution in tiles the size
+// of that buffer (camera view offset), and at half size only while dragging.
+const MAX_W = 1600;
 let studio = null; // shared lights + reflections, made once with the game renderer
 
 function shadowTexture() {
@@ -108,7 +113,11 @@ export class Garage3D {
       this.angle = this.drag.a + (e.clientX - this.drag.x) * 0.012;
       this.#request(70); // at most ~14 pictures a second while dragging
     });
-    const up = () => (this.drag = null);
+    const up = () => {
+      if (!this.drag) return;
+      this.drag = null;
+      this.#request(80); // full-size picture once you let go
+    };
     host.addEventListener('pointerup', up);
     host.addEventListener('pointercancel', up);
     this.onResize = () => this.on && this.#request(150);
@@ -116,7 +125,7 @@ export class Garage3D {
 
   async show(typeId) {
     this.typeId = typeId;
-    this.car = null; // re-clone: the paint may have changed
+    this.#dropCar(); // re-clone: the paint may have changed
     await this.ready;
     if (this.typeId !== typeId) return;
     this.#request(0);
@@ -150,6 +159,15 @@ export class Garage3D {
       this.canvas.remove();
       this.canvas = null;
     }
+    this.#dropCar();
+  }
+
+  // take our car off the shared studio turntable. Debug pass 29 Nov 2026:
+  // the old car was only forgotten, never removed, and the studio is shared
+  // by the front page and Tune, so every car you had looked at stayed in the
+  // picture (the Polo and the gusheshe drawn on top of each other)
+  #dropCar() {
+    if (this.car && this.car.parent) this.car.parent.remove(this.car);
     this.car = null;
   }
 
@@ -168,9 +186,10 @@ export class Garage3D {
   }
 
   #placeCar(st) {
-    if (this.car && this.car.userData.typeId === this.typeId) return true;
-    if (this.car) st.turn.remove(this.car);
-    this.car = null;
+    if (this.car && this.car.userData.typeId === this.typeId && this.car.parent === st.turn) return true;
+    this.#dropCar();
+    // anything another garage view (front page / Tune) left behind
+    for (const o of [...st.turn.children]) st.turn.remove(o);
     let src = null;
     try {
       src = playerCarModel(this.typeId);
@@ -215,17 +234,21 @@ export class Garage3D {
     if (!this.#placeCar(st)) return;
     const gl = r.domElement;
     const pr = r.getPixelRatio();
+    const dpr = Math.max(1, Math.min(3, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1));
     const cssW = Math.max(2, this.host.clientWidth);
     const cssH = Math.max(2, this.host.clientHeight);
-    // picture size in device pixels, never bigger than the game's drawing buffer
-    const scale = Math.min(1, MAX_W / (cssW * pr), gl.width / (cssW * pr), gl.height / (cssH * pr));
-    const w = Math.max(2, Math.floor(cssW * pr * scale));
-    const h = Math.max(2, Math.floor(cssH * pr * scale));
+    // picture size in screen pixels (half while dragging: quick to redraw)
+    const scale = Math.min(1, MAX_W / (cssW * dpr)) * (this.drag ? 0.5 : 1);
+    const w = Math.max(2, Math.floor(cssW * dpr * scale));
+    const h = Math.max(2, Math.floor(cssH * dpr * scale));
     st.camera.aspect = w / h;
     this.#frame(st.camera);
     st.turn.rotation.y = this.angle;
+    // tiles no bigger than the game's drawing buffer
+    const bw = Math.max(2, Math.floor(gl.width));
+    const bh = Math.max(2, Math.floor(gl.height));
 
-    // borrow the game renderer for two quick draws, then put everything back
+    // borrow the game renderer for a few quick draws, then put everything back
     const prevTarget = r.getRenderTarget();
     const prevVp = r.getViewport(new THREE.Vector4());
     const prevSc = r.getScissor(new THREE.Vector4());
@@ -237,21 +260,29 @@ export class Garage3D {
     try {
       r.setRenderTarget(null);
       r.autoClear = true;
-      r.setViewport(0, 0, w / pr, h / pr);
-      r.setScissor(0, 0, w / pr, h / pr);
       r.setScissorTest(true);
       for (const bg of [0x000000, 0xffffff]) {
         r.setClearColor(bg, 1);
-        r.render(st.scene, st.camera);
-        // read it back before the browser shows or clears the buffer
         const c = document.createElement('canvas');
         c.width = w;
         c.height = h;
         const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(gl, 0, gl.height - h, w, h, 0, 0, w, h);
+        for (let y = 0; y < h; y += bh) {
+          for (let x = 0; x < w; x += bw) {
+            const tw = Math.min(bw, w - x);
+            const th = Math.min(bh, h - y);
+            st.camera.setViewOffset(w, h, x, y, tw, th);
+            r.setViewport(0, 0, tw / pr, th / pr);
+            r.setScissor(0, 0, tw / pr, th / pr);
+            r.render(st.scene, st.camera);
+            // read it back before the browser shows or clears the buffer
+            g.drawImage(gl, 0, gl.height - th, tw, th, x, y, tw, th);
+          }
+        }
         shots.push(g.getImageData(0, 0, w, h));
       }
     } finally {
+      st.camera.clearViewOffset();
       r.setRenderTarget(prevTarget);
       r.setViewport(prevVp);
       r.setScissor(prevSc);
