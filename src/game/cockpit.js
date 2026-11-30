@@ -1,14 +1,20 @@
 import * as THREE from '../../vendor/three/three.module.js';
-import { mergeGeometries } from '../../vendor/three/BufferGeometryUtils.js';
+import { slab, across, Baker as KitBaker, canvasTex, noise, cabinMaterial, shinyMaterial, LiveScreen, addHands, setNeedle, setCabinFill } from './cabinKit.js';
+import { buildPolo, buildQuantum, buildHilux, screenData } from './cabins.js';
+import { driveState } from './drive.js';
+import { WORLD } from '../world/worldLight.js';
 
-// The inside of the car for the driver view (Bheko, 23 Nov 2026: "fix inside
-// of the car to look like a real car"). A South African car: RIGHT-hand drive,
-// so the steering wheel, instrument cluster and pedals sit on the right.
-// Moulded dashboard with a soft-touch grain, instrument binnacle with real
-// dials (needles follow speed and revs), steering wheel with airbag boss,
-// thin A-pillars and a windscreen header, door cards, centre console with a
-// manual gear lever and handbrake. Everything is low-poly and shares a few
-// materials, so it costs a handful of draw calls on budget phones.
+// The inside of the car for the driver view. Every car has its own cabin
+// (30 Nov 2026, owner: "something like this but different depending on car"):
+// the BMW E30 gusheshe is built here; the Polo Vivo, Quantum taxi and Hilux /
+// SAPS bakkie are in cabins.js; shared parts, textures and the live displays
+// are in cabinKit.js. A cabin is built the first time its car is driven from
+// the driver's seat. South African cars: RIGHT-hand drive, so the steering
+// wheel, instruments and pedals sit on the right.
+// The gauges are live: needles follow speed and revs every frame (meshes, no
+// texture upload); the gear digit, speed and odometer displays and the Polo's
+// map screen are small canvases redrawn only when what they show changes
+// (at most ~15 times a second, the map ~6).
 // The mirrors are drawn by mirrors.js (top-centre rear-view, wing mirrors at
 // door level), so the cockpit carries no mirror glass of its own.
 // Vehicle space: front = +Z, left = +X, y up.
@@ -109,19 +115,6 @@ function clusterTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-
-// Extrude a side profile (points in z, y) across the car, centred on x = cx.
-function across(points, width, cx = 0, bevel = 0.015) {
-  const s = new THREE.Shape();
-  s.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) s.lineTo(points[i][0], points[i][1]);
-  s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: width, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 6 });
-  // shape (u, v) extruded along w  ->  car (x = cx + width/2 - w, y = v, z = u)
-  geo.applyMatrix4(new THREE.Matrix4().set(0, 0, -1, cx + width / 2, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
-  geo.computeVertexNormals();
-  return geo;
 }
 
 // A tapered pillar from a to b (car space), w wide.
@@ -286,7 +279,11 @@ function buildGeneric() {
     wheel.add(spoke);
   }
   // smooth gloved hands at quarter to three (24 Nov: no more box hands)
-  addHands(wheel, 0.185);
+  {
+    const H = new KitBaker();
+    addHands(H, 0.185, cabinMaterial('grain', 9));
+    H.into(wheel);
+  }
   g.userData.wheel = wheel;
   g.userData.speedNeedle = speedNeedle;
   g.userData.revNeedle = revNeedle;
@@ -300,122 +297,18 @@ function buildGeneric() {
   return g;
 }
 
-// ---------------------------------------------------------------------------
-// Shared bits for the cockpits below
-// ---------------------------------------------------------------------------
-
-// A rounded, bevelled slab: w (x) by h (y), d deep along z, corner radius r.
-// Everything in the E30 is built from these, so no edge is a hard box edge.
-function slab(w, h, d, r = 0.02, bevel = 0.008) {
-  const s = new THREE.Shape();
-  const bw = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3);
-  const x = -w / 2 + bw;
-  const y = -h / 2 + bw;
-  const W = w - bw * 2;
-  const H = h - bw * 2;
-  const R = Math.max(0.0005, Math.min(r, W / 2 - 1e-4, H / 2 - 1e-4));
-  s.moveTo(x + R, y);
-  s.lineTo(x + W - R, y);
-  s.quadraticCurveTo(x + W, y, x + W, y + R);
-  s.lineTo(x + W, y + H - R);
-  s.quadraticCurveTo(x + W, y + H, x + W - R, y + H);
-  s.lineTo(x + R, y + H);
-  s.quadraticCurveTo(x, y + H, x, y + H - R);
-  s.lineTo(x, y + R);
-  s.quadraticCurveTo(x, y, x + R, y);
-  const depth = Math.max(0.0005, d - bw * 2);
-  const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelThickness: bw, bevelSize: bw, bevelSegments: 2, curveSegments: 4 });
-  g.translate(0, 0, -depth / 2);
-  return g;
-}
-
-// Collects static parts per material and merges each set into ONE mesh
-// (a handful of draw calls for the whole interior on budget phones).
-class Baker {
-  constructor() {
-    this.sets = new Map();
-    this.m = new THREE.Matrix4();
-    this.q = new THREE.Quaternion();
-    this.e = new THREE.Euler();
-    this.p = new THREE.Vector3();
-    this.s = new THREE.Vector3();
+// The E30 is built with the shared kit (cabinKit.js); its parts name an old
+// material and get that material's colour (Tone) so the code below reads as
+// before, while the bake merges everything into a few vertex-coloured meshes.
+class Baker extends KitBaker {
+  add(t, geo, ...rest) {
+    return super.add(t.mat, geo, t.color, ...rest);
   }
-  add(mat, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-    this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz)), this.s.set(sx, sy, sz));
-    return this.addM(mat, geo, this.m);
-  }
-  addM(mat, geo, matrix) {
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
-    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    if (!g.attributes.normal) g.computeVertexNormals();
-    g.applyMatrix4(matrix);
-    let list = this.sets.get(mat);
-    if (!list) this.sets.set(mat, (list = []));
-    list.push(g);
-    geo.dispose();
-    return g;
-  }
-  into(parent) {
-    for (const [mat, list] of this.sets) {
-      const geo = list.length === 1 ? list[0] : mergeGeometries(list);
-      if (!geo) continue;
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.matrixAutoUpdate = false;
-      parent.add(mesh);
-    }
-    this.sets.clear();
+  addM(t, geo, matrix) {
+    return super.addM(t.mat, geo, t.color, matrix);
   }
 }
-
-function canvasTex(w, h, draw, repeat = null) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repeat[0], repeat[1]);
-  }
-  return t;
-}
-
-function noise(g, w, h, amp) {
-  const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * amp;
-    d[i] += n;
-    d[i + 1] += n;
-    d[i + 2] += n;
-  }
-  g.putImageData(img, 0, 0);
-}
-
-// Smooth gloved hands on the rim at quarter to three, with short rounded
-// forearms in a dark sleeve going back toward the driver (they turn with the
-// wheel). Lambert, two draw calls.
-const GLOVE = new THREE.MeshLambertMaterial({ color: 0x232327, emissive: 0x111113 });
-const SLEEVE = new THREE.MeshLambertMaterial({ color: 0x2c3c55, emissive: 0x141c28 });
-function addHands(wheel, R) {
-  const gl = new Baker();
-  for (const side of [-1, 1]) {
-    const x = side * R;
-    // palm wrapped round the rim, knuckles forward
-    gl.add(GLOVE, new THREE.SphereGeometry(1, 14, 10), x, 0.006, -0.004, 0, 0, side * 0.25, 0.034, 0.05, 0.034);
-    // fingers curled over the front of the rim
-    gl.add(GLOVE, new THREE.CapsuleGeometry(0.016, 0.05, 4, 10), x + side * 0.006, 0.012, 0.018, 0, 0, side * 0.2);
-    // thumb along the spoke
-    gl.add(GLOVE, new THREE.CapsuleGeometry(0.011, 0.034, 4, 8), x - side * 0.03, 0.012, -0.016, 0, 0, side * 1.2);
-    // cuff and forearm going back and down to the driver's elbows
-    gl.add(GLOVE, new THREE.CylinderGeometry(0.03, 0.033, 0.04, 14), x + side * 0.01, -0.012, -0.05, Math.PI / 2 - 0.5, 0, 0);
-    gl.add(SLEEVE, new THREE.CapsuleGeometry(0.037, 0.24, 6, 14), x + side * 0.035, -0.09, -0.19, Math.PI / 2 - 0.62, 0, side * 0.08);
-  }
-  gl.into(wheel);
-}
+const Tone = (mat, color) => ({ mat, color });
 
 // ---------------------------------------------------------------------------
 // BMW 3 Series E30 (325is) "gusheshe", right-hand drive as sold in SA.
@@ -465,18 +358,22 @@ function e30Cluster() {
         g.arc(cx, cy, r * 0.93, a0 + S * red, a0 + S);
         g.stroke();
       }
+      // amber-lit markings (the E30's orange instrument lighting)
+      g.save();
+      g.shadowColor = '#ff9a2e';
+      g.shadowBlur = r * 0.06;
       for (let v = 0; v <= max + 1e-6; v += minor) {
         const a = a0 + (S * v) / max;
         const isMajor = Math.abs(v / major - Math.round(v / major)) < 1e-6;
         const r0 = r * (isMajor ? 0.82 : 0.89);
-        g.strokeStyle = '#eef0f2';
+        g.strokeStyle = '#ffc98a';
         g.lineWidth = isMajor ? r * 0.035 : r * 0.016;
         g.beginPath();
         g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
         g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
         g.stroke();
         if (isMajor && numbers) {
-          g.fillStyle = '#f2f3f5';
+          g.fillStyle = '#ffd7a3';
           g.font = `bold ${Math.round(r * 0.17)}px Helvetica, Arial, sans-serif`;
           g.textAlign = 'center';
           g.textBaseline = 'middle';
@@ -484,8 +381,9 @@ function e30Cluster() {
           g.fillText(numbers(v), cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
         }
       }
+      g.restore();
       if (sub) {
-        g.fillStyle = '#9ba3ab';
+        g.fillStyle = '#d89a55';
         g.font = `${Math.round(r * 0.11)}px Helvetica, Arial, sans-serif`;
         g.textAlign = 'center';
         g.fillText(sub, cx, cy + r * 0.38);
@@ -565,14 +463,28 @@ function e30Cluster() {
       g.arc(482 + i * 10, 250, 3.4, 0, Math.PI * 2);
       g.fill();
     });
-    g.fillStyle = '#16181b';
-    g.fillRect(470, 214, 84, 22);
-    g.fillStyle = '#c8cdd2';
-    g.font = 'bold 17px monospace';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('186 421', 512, 226);
+    // (the odometer is the live display between the dials, e30LCD)
   });
+}
+
+// The E30's live display (LiveScreen, redrawn only when a value changes):
+// big gear digit, speed and the odometer, in the cluster's amber.
+function e30LCD(g, W, H, d) {
+  g.fillStyle = '#120a03';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ffae3d';
+  g.shadowColor = '#ff8a1a';
+  g.shadowBlur = 8;
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.font = 'bold 66px Helvetica, Arial, sans-serif';
+  g.fillText(d.gear, 40, 44);
+  g.shadowBlur = 0;
+  g.textAlign = 'right';
+  g.font = 'bold 28px monospace';
+  g.fillText(String(d.kmh).padStart(3, ' ') + ' km/h', W - 8, 24);
+  g.fillStyle = '#b87a2c';
+  g.fillText(String(d.odo).padStart(6, '0'), W - 8, 60);
 }
 
 function e30Stack() {
@@ -727,48 +639,30 @@ function buildE30() {
   g.name = 'cockpitE30';
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-  // ---- materials (Lambert: cheap on Mali/PowerVR budget GPUs)
-  const grain = canvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = '#808080';
-    c.fillRect(0, 0, w, h);
-    noise(c, w, h, 26);
-  }, [6, 6]);
-  const dash = new THREE.MeshLambertMaterial({ color: 0x575a60, map: grain });
-  const trim = new THREE.MeshLambertMaterial({ color: 0x4c4f55, map: grain });
-  const black = new THREE.MeshLambertMaterial({ color: 0x26272a });
-  const silver = new THREE.MeshPhongMaterial({ color: 0x9aa1a8, shininess: 60, specular: 0x666666 });
-  const clothMap = canvasTex(256, 256, (c, w, h) => {
-    // E30 sport cloth: anthracite with a fine grey check
-    c.fillStyle = '#505157';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(170,172,178,0.25)';
-    for (let i = 0; i < w; i += 8) {
-      c.fillRect(i, 0, 1.5, h);
-      c.fillRect(0, i, w, 1.5);
-    }
-    noise(c, w, h, 22);
-  }, [10, 10]);
-  const cloth = new THREE.MeshLambertMaterial({ map: clothMap });
-  const linerMap = canvasTex(256, 256, (c, w, h) => {
-    c.fillStyle = '#c9c5bb';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(70,66,60,0.35)';
-    for (let y = 4; y < h; y += 9) for (let x = (y % 18 ? 4 : 8.5); x < w; x += 9) c.fillRect(x, y, 2, 2);
-    noise(c, w, h, 8);
-  }, [8, 8]);
-  const liner = new THREE.MeshLambertMaterial({ map: linerMap });
-  const pillarMat = new THREE.MeshLambertMaterial({ color: 0x8f8b83, map: grain });
-  const carpet = new THREE.MeshLambertMaterial({ color: 0x1c1d1f, map: grain });
+  // ---- materials: Lambert with photo grain (Poly Haven, CC0) and vertex
+  // colours, so the whole cabin bakes into a few meshes (cabinKit.js)
+  const plastic = cabinMaterial('grain', 4.5);
+  const fine = cabinMaterial('grain', 9);
+  const plaid = cabinMaterial('e30-check', 5.5);
+  const floorMat = cabinMaterial('carpet', 3);
+  const shiny = shinyMaterial(60);
+  const dash = Tone(plastic, 0x2c2e32);
+  const trim = Tone(plastic, 0x26282c);
+  const black = Tone(plastic, 0x111214);
+  const silver = Tone(shiny, 0x9aa1a8);
+  // E30 sport seats: anthracite cloth with a red-and-grey check
+  const cloth = Tone(plaid, 0xe2e2e2);
+  const liner = Tone(fine, 0x9c978d);
+  const pillarMat = Tone(fine, 0x6e6a63);
+  const carpet = Tone(floorMat, 0x2a2b2d);
   const paint = new THREE.MeshPhongMaterial({ color: 0xb01e23, shininess: 70, specular: 0x444444 });
-  const leather = new THREE.MeshPhongMaterial({ color: 0x141416, shininess: 18, specular: 0x222222 });
-  const stackMat = new THREE.MeshLambertMaterial({ map: e30Stack() });
-  // cabin fill: the sun barely reaches inside, and the sky/ground light
-  // tints a roof lining green, so every interior surface also glows a
-  // little of its own colour (no extra light, no extra draw calls)
-  for (const m of [dash, trim, black, cloth, liner, pillarMat, carpet, stackMat, leather]) {
-    m.emissive = m.color.getHex() === 0xffffff ? new THREE.Color(0xffffff).multiplyScalar(0.5) : m.color.clone().multiplyScalar(0.85);
-    if (m.map) m.emissiveMap = m.map;
-  }
+  const paintT = Tone(paint, 0xffffff);
+  const leather = Tone(fine, 0x19191b);
+  const stackMat = cabinMaterial(null, 0);
+  stackMat.vertexColors = false;
+  stackMat.map = e30Stack();
+  stackMat.emissiveMap = stackMat.map;
+  const stackT = Tone(stackMat, 0xffffff);
   const B = new Baker();
 
   // ---- dashboard: three sections; the one in front of the driver dips so
@@ -820,6 +714,11 @@ function buildE30() {
   };
   const speedNeedle = needle(-0.0889);
   const revNeedle = needle(0.0889);
+  // live amber display between the dials: gear digit, speed, odometer
+  const lcd = new LiveScreen(256, 80, e30LCD, 15);
+  const lcdFace = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.0156), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false }));
+  lcdFace.position.set(0, -0.0176, 0.0015);
+  face.add(lcdFace);
 
   // ---- centre stack, angled toward the driver (RHD: turned to the right)
   const stack = new THREE.Group();
@@ -830,7 +729,7 @@ function buildE30() {
   const L = (x, y, z, rx = 0, ry = 0, rz = 0) => SM.clone().multiply(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1)));
   B.addM(trim, slab(0.33, 0.42, 0.14, 0.025, 0.01), L(0, 0, 0));
   const stackFace = new THREE.PlaneGeometry(0.3, 0.398);
-  B.addM(stackMat, stackFace, L(0, 0, -0.0745, 0, Math.PI, 0));
+  B.addM(stackT, stackFace, L(0, 0, -0.0745, 0, Math.PI, 0));
   // knobs with real depth: fan (middle) and the radio pair
   B.addM(black, new THREE.CylinderGeometry(0.02, 0.022, 0.028, 18), L(0, -0.098, -0.08, Math.PI / 2));
   B.addM(silver, new THREE.TorusGeometry(0.02, 0.0025, 6, 18), L(0, -0.098, -0.094));
@@ -928,7 +827,7 @@ function buildE30() {
   for (const px of [-0.12, 0.0, 0.12]) B.add(silver, slab(0.07, 0.1, 0.016, 0.01, 0.004), D + px, 0.47, 0.64, -0.4);
 
   // ---- the outside you see: red bonnet, black cowl, parked wipers
-  B.add(paint, slab(1.48, 0.03, 1.12, 0.02, 0.012), 0, 0.855, 1.78, 0.07);
+  B.add(paintT, slab(1.48, 0.03, 1.12, 0.02, 0.012), 0, 0.855, 1.78, 0.07);
   B.add(black, slab(1.44, 0.02, 0.13, 0.01, 0.006), 0, 0.88, WS + 0.07);
   for (const x of [0.34, -0.28]) B.add(black, slab(0.5, 0.012, 0.016, 0.004, 0.002), x, 0.893, WS + 0.06, 0, 0.08);
 
@@ -945,22 +844,22 @@ function buildE30() {
   const wheel = new THREE.Group();
   wheel.name = 'steeringWheel';
   column.add(wheel);
-  const W = new Baker();
+  const W = new KitBaker();
   const R = 0.19;
-  W.add(leather, new THREE.TorusGeometry(R, 0.0175, 14, 64), 0, 0, 0, 0, 0, 0, 1, 1, 1.2);
+  W.add(fine, new THREE.TorusGeometry(R, 0.0175, 8, 40), 0x19191b, 0, 0, 0, 0, 0, 0, 1, 1, 1.2);
   // padded centre (the horn): a rounded, slightly domed block
-  W.add(leather, slab(0.14, 0.11, 0.05, 0.035, 0.016), 0, -0.008, -0.012);
+  W.add(fine, slab(0.14, 0.11, 0.05, 0.035, 0.016), 0x19191b, 0, -0.008, -0.012);
   // four flat spokes: two just below horizontal, two down at the bottom
   for (const a of [-0.3, Math.PI + 0.3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42]) {
     const len = R - 0.06;
-    W.add(leather, slab(len, 0.034, 0.016, 0.01, 0.005), Math.cos(a) * (0.06 + len / 2), Math.sin(a) * (0.06 + len / 2) - 0.008, -0.004, 0, 0, a);
+    W.add(fine, slab(len, 0.034, 0.016, 0.01, 0.005), 0x19191b, Math.cos(a) * (0.06 + len / 2), Math.sin(a) * (0.06 + len / 2) - 0.008, -0.004, 0, 0, a);
   }
-  W.into(wheel);
   const roundel = new THREE.Mesh(new THREE.CircleGeometry(0.019, 28), new THREE.MeshBasicMaterial({ map: e30Roundel(), toneMapped: false }));
   roundel.position.set(0, -0.006, -0.0385);
   roundel.rotation.y = Math.PI;
   wheel.add(roundel);
-  addHands(wheel, R);
+  addHands(W, R, fine);
+  W.into(wheel);
 
   g.userData.wheel = wheel;
   g.userData.hub = wheel;
@@ -971,6 +870,9 @@ function buildE30() {
   g.userData.speedMax = 240;
   g.userData.rpmMax = 7000;
   g.userData.paint = paint;
+  g.userData.car = { idle: 820, redline: 6500, gears: 5 };
+  g.userData.drive = { rpm: 820, gear: 1, odo: 186421, shift: 0 };
+  g.userData.screens = [{ s: lcd, kind: 'lcd' }];
   // seated eye: ~0.55 m behind the hub (Bheko 24 Nov: "move the seat a lil bit forward",
   // was 0.65 m), 1.13 m up (E30 hip point ~0.42 m)
   g.userData.eye = [D, 1.13, -0.13];
@@ -981,25 +883,27 @@ function buildE30() {
   return g;
 }
 
-// Every car's interior: the E30 for the gusheshe, the generic RHD cockpit for
-// the rest. The active one is picked from the player's car each frame.
+// Every car's interior, built the first time that car is driven from the
+// driver's seat (nothing is built or loaded for cars you never sit in):
+//  gusheshe -> the E30 (this file), polo -> buildPolo, quantum -> buildQuantum,
+//  hilux -> buildHilux, saps -> buildHilux('saps'); anything else -> generic.
+const BUILDERS = {
+  gusheshe: () => buildE30(),
+  polo: (spec) => buildPolo(spec),
+  quantum: () => buildQuantum(),
+  hilux: () => buildHilux('hilux'),
+  saps: () => buildHilux('saps'),
+  generic: () => buildGeneric()
+};
+
 export function buildCockpit() {
   const g = new THREE.Group();
   g.name = 'cockpit';
   g.visible = false;
-  const generic = buildGeneric();
-  const e30 = buildE30();
-  e30.visible = false;
-  // a car whose model carries its own interior (smallCar.js): no cockpit
-  // geometry, the car itself stays visible; eye and mirrors come from the model
-  const own = new THREE.Group();
-  own.name = 'cockpit-own';
-  own.visible = false;
-  own.userData.hideInMirror = [];
-  g.add(generic, e30, own);
-  g.userData.variants = { generic, gusheshe: e30, own };
-  g.userData.active = generic;
-  Object.assign(g.userData, pick(generic));
+  g.userData.variants = {};
+  g.userData.active = null;
+  // until a car is known, the E30's seat (eye, mirrors)
+  Object.assign(g.userData, { eye: [E30.D, 1.13, -0.13], mirror: null, fixedLift: 0, hideInMirror: [], hub: null });
   return g;
 }
 
@@ -1008,48 +912,97 @@ function pick(v) {
   return { eye: u.eye, mirror: u.mirror, fixedLift: u.fixedLift, hideInMirror: u.hideInMirror, hub: u.hub || u.wheel };
 }
 
-const paintRe = /carpaint|paint|body/i;
-export function updateCockpit(cockpit, steer, vehicle = null) {
-  const cu = cockpit.userData;
-  if (cu.variants && vehicle) {
+function variantFor(cu, cockpit, vehicle) {
+  const id = BUILDERS[vehicle.typeId] ? vehicle.typeId : 'generic';
+  let v = cu.variants[id];
+  if (!v) {
     const spec = vehicle.mesh && vehicle.mesh.userData.cockpit;
-    const own = cu.variants.own;
-    if (spec && own && own.userData.spec !== spec) {
-      const ou = own.userData;
-      ou.spec = spec;
-      ou.eye = spec.eye;
-      ou.mirror = spec.mirror;
-      ou.fixedLift = spec.fixedLift;
-      ou.hub = spec.hub || null;
-      if (cu.active === own) Object.assign(cu, pick(own));
+    v = BUILDERS[id](spec);
+    v.visible = false;
+    cu.variants[id] = v;
+    cockpit.add(v);
+  }
+  return v;
+}
+
+// The Polo's cabin sits in the HD small car's shell: take its eye point and
+// mirror layout, and copy its wipers (they sweep in the rain) into the cabin.
+function syncModel(u, mesh) {
+  if (u.modelFor === mesh) return;
+  u.modelFor = mesh;
+  const spec = mesh && mesh.userData.cockpit;
+  if (spec && u.keepWipers) {
+    u.eye = spec.eye;
+    // the small car's roof is tall: hang the rear-view mirror a little lower
+    // so it is in the driver's view (it sat above the top of the screen)
+    u.mirror = spec.mirror ? { ...spec.mirror, rearY: Math.min(spec.mirror.rearY, spec.eye[1] + 0.17), rearZ: Math.max(spec.mirror.rearZ, 0.42) } : u.mirror;
+  }
+  if (u.wiperCopies) for (const c of u.wiperCopies) c.mount.parent.remove(c.mount);
+  u.wiperCopies = [];
+  const wipers = u.keepWipers && mesh && mesh.userData.parts ? mesh.userData.parts.wipers : null;
+  if (wipers) {
+    for (const w of wipers) {
+      const mount = w.parent.clone();
+      mount.position.copy(w.parent.position);
+      u.root.add(mount);
+      u.wiperCopies.push({ mount, arm: mount.children[0], src: w });
     }
-    const want = spec && own ? own : cu.variants[vehicle.typeId] || cu.variants.generic;
+  }
+  u.paintDone = false;
+}
+
+const paintRe = /carpaint|paint/i;
+const fallbackCar = { idle: 850, redline: 6500, gears: 5 };
+let lastFill = -1;
+// ctx: { dt, now, roads, gps } (dt seconds; the gauges and screens use it)
+export function updateCockpit(cockpit, steer, vehicle = null, ctx = null) {
+  const cu = cockpit.userData;
+  if (vehicle && cu.variants) {
+    const want = variantFor(cu, cockpit, vehicle);
     if (want !== cu.active) {
-      cu.active.visible = false;
+      if (cu.active) cu.active.visible = false;
       want.visible = true;
       cu.active = want;
-      cu.fixedLift = undefined;
-      Object.assign(cu, pick(want));
+      want.userData.root = want;
+      want.userData.modelFor = undefined;
       want.userData.paintDone = false;
     }
+    syncModel(want.userData, vehicle.mesh);
+    Object.assign(cu, pick(want));
   }
   const u = cu.active ? cu.active.userData : cu;
   if (u.wheel) u.wheel.rotation.z = -steer * 2.4; // the wheel turns the way you steer
+  if (u.wiperCopies) for (const c of u.wiperCopies) c.arm.rotation.z = c.src.rotation.z;
+  // the cabin's own fill light dims at night so the instruments glow
+  const fill = 1 - 0.7 * Math.min(1, Math.max(0, WORLD.night ? WORLD.night.value : 0));
+  if (Math.abs(fill - lastFill) > 0.01) {
+    lastFill = fill;
+    setCabinFill(fill);
+  }
   if (!vehicle || !u.speedNeedle) return;
   // bonnet in the car's own colour
   if (u.paint && !u.paintDone && vehicle.mesh) {
-    vehicle.mesh.traverse((o) => {
-      if (o.isMesh && o.material && paintRe.test(o.material.name || '') && o.material.color) u.paint.color.copy(o.material.color);
-    });
+    const own = vehicle.mesh.userData.paint;
+    if (own !== undefined && own !== null) u.paint.color.set(own);
+    else
+      vehicle.mesh.traverse((o) => {
+        if (o.isMesh && o.material && !o.material.vertexColors && paintRe.test(o.material.name || '') && o.material.color) u.paint.color.copy(o.material.color);
+      });
     u.paintDone = true;
   }
-  const S = u.sweep || Math.PI * 1.5;
+  const dt = ctx && ctx.dt ? Math.min(0.1, ctx.dt) : 1 / 60;
+  const now = ctx && ctx.now ? ctx.now : performance.now();
   const kmh = Math.abs(vehicle.speedKmh || 0);
-  u.speedNeedle.rotation.z = S * 0.5 - S * Math.min(1, kmh / (u.speedMax || 220));
-  // a simple five-speed rev picture: climbs through each gear, idles at 900
-  const thr = Math.max(0, vehicle.throttleNow || 0);
-  const band = kmh < 1 ? 0 : (kmh % 38) / 38;
-  const target = 900 + band * 3600 + thr * 900 + Math.min(1600, kmh * 12);
-  u.rpm += (target - u.rpm) * 0.15;
-  u.revNeedle.rotation.z = S * 0.5 - S * Math.min(1, u.rpm / (u.rpmMax || 8000));
+  const sel = (vehicle.input && vehicle.input.gear) || 'D';
+  const st = driveState(u.drive || (u.drive = { rpm: 800, gear: 1, odo: 0 }), dt, kmh, vehicle.throttleNow || 0, sel, u.car || fallbackCar);
+  const S = u.sweep || Math.PI * 1.5;
+  setNeedle(u.speedNeedle, kmh / (u.speedMax || 220), S);
+  setNeedle(u.revNeedle, st.rpm / (u.rpmMax || 8000), S);
+  if (u.screens) {
+    for (const sc of u.screens) {
+      if (now - sc.s.last < sc.s.minGap) continue;
+      const r = screenData(sc.kind, st, kmh, ctx, vehicle);
+      sc.s.update(now, r.key, r.data);
+    }
+  }
 }

@@ -65,6 +65,7 @@ export class BigMap {
           Benches, planters and bins: Poly Haven models by Kirill Sannikov, James Ray Cock and GurJas Studios (CC0).<br>
           HD cars (Polo, E30 in traffic, Hilux, SAPS bakkie), wheels, made-up "ND" number plates, sky, clouds and street-light glow: made in code for this game (CC0).<br>
           Terrain: AWS Terrain Tiles (SRTM, NASA / Mapzen). Street-level reference: Mapillary contributors, CC BY-SA 4.0. Street imagery attributes derived from Mapillary (CC BY-SA) (house walls, roofs and fences per area).<br>
+          Car interiors (E30, Polo, Quantum, Hilux) with live dials and the Polo's map screen: made in code for this game (CC0); seat cloth, carpet, mats and plastic grain: Poly Haven textures leather_white, dirty_carpet, rubber_tiles, poly_wool_herringbone, jersey_melange, fabric_pattern_05 (CC0).<br>
           Kenney City Kit Roads and Nature Kit (CC0). Textures: Poly Haven (CC0); HD pack: asphalt_02, brushed_concrete, concrete_pavers, sparse_grass, white_plaster_rough_01, red_brick_03, corrugated_iron_02 (polyhaven.com, CC0). SA road signs: SADC-RTSM drawings, Wikimedia Commons (public domain); direction boards drawn in-game in SARTSM style from OpenStreetMap names.
         </div>
       </details>`;

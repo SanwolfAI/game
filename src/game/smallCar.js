@@ -345,6 +345,7 @@ export function prepareSmallCar(gltf, paintHex) {
     root.userData.cockpit = { eye, fixedLift: 0, hub: wheel.holder, mirror: { rearY, rearZ, roofY, wingY, wingZ, wingZL: wingZ, camZ: wingZ - 0.1 } };
   }
 
+  root.userData.paint = paint.getHex(); // the driver-view bonnet (cockpit.js)
   root.userData.parts = new SmallCarParts(doors, wheel, wipers);
   return root;
 }

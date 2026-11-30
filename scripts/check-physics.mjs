@@ -5,6 +5,7 @@ import {
   physicsFor, longStep, yawFor, pedalStep, brakePressure, maxSteerAngle,
   THROTTLE_UP, THROTTLE_DOWN, BRAKE_DOWN, STEER_RESPONSE
 } from '../src/game/carPhysics.js';
+import { driveState, gearLabel, gearFor } from '../src/game/drive.js';
 
 const SPECS = {
   gusheshe: { id: 'gusheshe', handling: 1.55 },
@@ -117,6 +118,24 @@ want(r.cornerDrift15mAt35 < 1.5, `runs ${r.cornerDrift15mAt35} m wide in a 15 m 
 want(r.wheelToGripAt120 >= 0.17, `twitchy at 120 km/h: ${r.wheelToGripAt120} of the wheel already uses all the grip`);
 want(r.steerLag.t90 <= 0.15, `steering lag ${r.steerLag.t90} s`);
 want(r.fingerDegFullLock <= 80, `full lock needs ${r.fingerDegFullLock}° of thumb travel`);
+// dashboard gauges (drive.js): gears climb with speed, revs stay between
+// idle and the red line, R / N show on the gear digit
+{
+  const car = { idle: 820, redline: 6500, gears: 5 };
+  const st = { rpm: 820, gear: 1, odo: 0 };
+  let lastGear = 1;
+  let ok = true;
+  for (let kmh = 0; kmh <= 200; kmh += 1) {
+    for (let i = 0; i < 6; i++) driveState(st, 1 / 60, kmh, 0.6, 'D', car);
+    if (st.gear < lastGear || st.rpm < car.idle - 1 || st.rpm > car.redline + 1) ok = false;
+    lastGear = st.gear;
+  }
+  want(ok && lastGear === 5, `gauge gears/revs out of range (top gear ${lastGear})`);
+  want(gearFor(30) === 2 && gearFor(0) === 1, 'gear digit wrong at 30 km/h');
+  driveState(st, 1 / 60, 5, 0, 'R', car);
+  want(gearLabel(st) === 'R', 'reverse does not show R');
+  want(st.odo > 0, 'odometer does not count');
+}
 if (fails.length) {
   console.error('Physics check FAILED:\n - ' + fails.join('\n - '));
   process.exit(1);
