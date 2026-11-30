@@ -139,17 +139,46 @@ export function isNight(date) {
 }
 
 // ---------------------------------------------------------------------------
-// Accelerated game clock: one full 24-hour Durban day passes in 4 real hours
-// (6x real time). A fresh game starts at 08:00 so play begins in daylight.
+// Accelerated game clock. Day and night each last 1 h 30 min of real play
+// (owner, 1 Dec 2026: "let the night be 1:30 same as day"), so a full
+// 24-hour Durban day takes 3 real hours. Daylight (sunrise -> sunset) runs a
+// bit faster in summer when the days are long, night a bit faster in winter
+// when the nights are long; dawn and dusk sit inside those halves.
+// A fresh game starts at 08:00 so play begins in daylight.
 // The clock is persist-friendly: `snapshot()` returns a plain number (the
 // in-game epoch ms) that can be stored and passed back as `resumeAt`.
-export const GAME_DAY_REAL_HOURS = 4;
-export const GAME_TIME_SCALE = 24 / GAME_DAY_REAL_HOURS; // 6x
+// `scale` is a speed multiplier on top of that (the x4 / x6 ride skip).
+//
+// Time of day setting (pause menu): 'auto' runs the cycle; 'day', 'sunset'
+// and 'night' hold the sky at one time so it never changes.
+export const DAY_REAL_MIN = 90;
+export const NIGHT_REAL_MIN = 90;
+export const GAME_DAY_REAL_HOURS = (DAY_REAL_MIN + NIGHT_REAL_MIN) / 60;
+export const GAME_TIME_SCALE = 24 / GAME_DAY_REAL_HOURS; // average speed (8x)
+
+// game ms per real ms at this moment: daylight hours / 1.5 h by day,
+// night hours / 1.5 h by night
+export function cycleRate(date) {
+  const { sunrise, sunset, daylight } = sunTimes(date);
+  const h = date.getHours() + date.getMinutes() / 60;
+  const isDay = h >= sunrise && h < sunset;
+  return isDay ? (daylight * 60) / DAY_REAL_MIN : ((24 - daylight) * 60) / NIGHT_REAL_MIN;
+}
+
+export const TIME_MODES = ['auto', 'day', 'sunset', 'night'];
+const MODE_KEY = 'izk.timeOfDay.v1';
+// hour held by each fixed mode (sunset: a little before the sun goes down)
+export function modeHour(mode, date) {
+  if (mode === 'day') return 10;
+  if (mode === 'night') return 22;
+  if (mode === 'sunset') return sunTimes(date).sunset - 0.3;
+  return null;
+}
 
 const CLOCK_KEY = 'izk.gameClock.v1';
 
 export class GameClock {
-  constructor({ startHour = 8, resumeAt = null, scale = GAME_TIME_SCALE } = {}) {
+  constructor({ startHour = 8, resumeAt = null, scale = 1, mode = null } = {}) {
     this.scale = scale;
     this.paused = false;
     let start;
@@ -162,6 +191,8 @@ export class GameClock {
     }
     this.gameMs = start.getTime();
     this.lastReal = performance.now();
+    this.mode = 'auto';
+    this.setMode(mode || GameClock.savedMode());
   }
 
   // Advance by real elapsed time; call once per frame (dt-free so tab switches
@@ -170,7 +201,7 @@ export class GameClock {
     const real = performance.now();
     const elapsed = Math.min(60000, Math.max(0, real - this.lastReal));
     this.lastReal = real;
-    if (!this.paused) this.gameMs += elapsed * this.scale;
+    if (!this.paused && this.mode === 'auto') this.gameMs += elapsed * cycleRate(new Date(this.gameMs)) * this.scale;
     return this.now();
   }
 
@@ -183,6 +214,27 @@ export class GameClock {
     const h = Math.floor(hour);
     d.setHours(h, Math.round((hour - h) * 60), 0, 0);
     this.gameMs = d.getTime();
+  }
+
+  // 'auto' | 'day' | 'sunset' | 'night'; fixed modes jump to their hour and hold
+  setMode(mode) {
+    if (!TIME_MODES.includes(mode)) mode = 'auto';
+    this.mode = mode;
+    const h = modeHour(mode, this.now());
+    if (h !== null) this.setHour(h);
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {}
+    return mode;
+  }
+
+  static savedMode() {
+    try {
+      const m = localStorage.getItem(MODE_KEY);
+      return TIME_MODES.includes(m) ? m : 'auto';
+    } catch {
+      return 'auto';
+    }
   }
 
   snapshot() {

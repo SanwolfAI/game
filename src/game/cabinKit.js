@@ -229,11 +229,37 @@ function addFill(m, amount) {
   m.userData.fill = amount;
   if (m.map) m.emissiveMap = m.map;
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n\ttotalEmissiveRadiance *= vColor.rgb;\n#endif');
+    Object.assign(sh.uniforms, CABIN_LIGHT);
+    sh.fragmentShader = 'uniform vec3 uCabinSky;\nuniform vec3 uCabinSun;\nuniform vec3 uCabinSunDir;\n' + sh.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\n\ttotalEmissiveRadiance *= vColor.rgb;\n#endif\n' +
+        // daylight in the cabin: sky light through the glass + sun on the
+        // faces turned to the sun (no shadow map: the roof would black it out)
+        '\tfloat cabSunK = max(dot(normal, normalize((viewMatrix * vec4(uCabinSunDir, 0.0)).xyz)), 0.0);\n' +
+        '\ttotalEmissiveRadiance += uCabinSky * (0.035 + diffuseColor.rgb) + uCabinSun * (diffuseColor.rgb + 0.05 * cabSunK) * cabSunK;'
+    );
   };
   m.customProgramCacheKey = () => 'cabinFill';
   fillMats.add(m);
   return m;
+}
+// Daylight in the cabin (owner, 1 Dec 2026: "why is there never sun in the
+// car"): the world's sun light is blocked by the car's roof, so the dash and
+// seats were near black by day. Shared uniforms, set once per frame from the
+// sky colour, the sun direction (world space) and how much day it is; at
+// night both go to zero and only the dials glow.
+export const CABIN_LIGHT = {
+  uCabinSky: { value: new THREE.Color(0, 0, 0) },
+  uCabinSun: { value: new THREE.Color(0, 0, 0) },
+  uCabinSunDir: { value: new THREE.Vector3(0, 1, 0) }
+};
+const CABIN_SKY = new THREE.Color(0xf2f0ea); // daylight through the glass, near white
+export function setCabinDaylight(skyColor, sunColor, sunDir, day, cloud = 0) {
+  const d = Math.max(0, Math.min(1, day));
+  void skyColor;
+  CABIN_LIGHT.uCabinSky.value.copy(CABIN_SKY).multiplyScalar(0.55 * d);
+  CABIN_LIGHT.uCabinSun.value.copy(sunColor).multiplyScalar(0.7 * d * (1 - cloud * 0.7));
+  CABIN_LIGHT.uCabinSunDir.value.copy(sunDir);
 }
 export function setCabinFill(k) {
   fillNow = k;

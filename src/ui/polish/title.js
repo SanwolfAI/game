@@ -19,7 +19,7 @@ export const TIPS = [
   'You can steer with the wheel, buttons or by tilting the phone.',
   'Your spot, car and time save by themselves.',
   'Tap CAM to change the camera view.',
-  'At night, put your headlights on (or leave them on AUTO).',
+  'At night, drive on dim lights; switch to bright only when no car is coming.',
   'Crashing costs you the Clean driver reward. Drive nice.'
 ];
 
