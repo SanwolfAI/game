@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.js';
-import { slab, across, Baker as KitBaker, canvasTex, noise, cabinMaterial, shinyMaterial, LiveScreen, addHands, setNeedle, setCabinFill } from './cabinKit.js';
+import { slab, across, Baker as KitBaker, canvasTex, noise, cabinMaterial, shinyMaterial, LiveScreen, addHands, setNeedle, setCabinFill, dashWarp, bonnetGeo, bonnetMaterial } from './cabinKit.js';
 import { buildPolo, buildQuantum, buildHilux, screenData } from './cabins.js';
 import { driveState } from './drive.js';
 import { WORLD } from '../world/worldLight.js';
@@ -655,8 +655,6 @@ function buildE30() {
   const liner = Tone(fine, 0x9c978d);
   const pillarMat = Tone(fine, 0x6e6a63);
   const carpet = Tone(floorMat, 0x2a2b2d);
-  const paint = new THREE.MeshPhongMaterial({ color: 0xb01e23, shininess: 70, specular: 0x444444 });
-  const paintT = Tone(paint, 0xffffff);
   const leather = Tone(fine, 0x19191b);
   const stackMat = cabinMaterial(null, 0);
   stackMat.vertexColors = false;
@@ -672,12 +670,17 @@ function buildE30() {
   const binRight = D - 0.27;
   B.addM(dash, across(dashProfile, HW - binLeft, (HW + binLeft) / 2, 0.022), new THREE.Matrix4());
   B.addM(dash, across(dashProfile, binRight + HW, (binRight - HW) / 2, 0.012), new THREE.Matrix4());
+  // 30 Nov (owner: "the gusheshe had the same problem"): the binnacle, its
+  // hood and the cluster sit 7 cm lower so the red bonnet shows over them
+  const RW = dashWarp(0.07, 0.74, 0.1, 0.5, 0.58, 0.98, 1.1);
+  B.warp = RW;
   const binProfile = [[0.6, 0.56], [0.6, 0.78], [0.64, 0.823], [0.75, 0.83], [0.805, 0.832], [0.815, 0.9], [1.0, 0.905], [WS - 0.03, 0.905], [WS, 0.885], [WS, 0.56]];
   B.addM(dash, across(binProfile, 0.54, D, 0.012), new THREE.Matrix4());
   // the hood over the cluster: a curved brow and two cheeks that run down
   // the dash, so the recess has proper side walls
   B.addM(dash, across([[0.665, 1.0], [0.682, 1.028], [0.72, 1.044], [0.85, 1.05], [0.94, 1.03], [0.94, 1.008], [0.85, 1.03], [0.725, 1.024], [0.692, 1.01], [0.678, 0.992]], 0.56, D, 0.006), new THREE.Matrix4());
   for (const s of [-1, 1]) B.addM(dash, across([[0.598, 0.56], [0.598, 0.8], [0.633, 0.86], [0.666, 1.0], [0.94, 1.028], [1.02, 0.906], [1.02, 0.56]], 0.03, D + s * 0.27, 0.008), new THREE.Matrix4());
+  B.warp = null;
   // glovebox lid seam and lock on the passenger side
   B.add(black, slab(0.42, 0.006, 0.006, 0.002, 0.001), 0.36, 0.64, 0.598);
   B.add(silver, slab(0.05, 0.016, 0.012, 0.004, 0.002), 0.36, 0.76, 0.6);
@@ -693,11 +696,11 @@ function buildE30() {
 
   // ---- instrument cluster face and needles
   const face = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.1357), new THREE.MeshBasicMaterial({ map: e30Cluster(), toneMapped: false }));
-  face.position.set(D, 0.905, 0.79);
+  face.position.set(D, 0.905 - 0.07, 0.79);
   face.rotation.set(0.15, Math.PI, 0);
   g.add(face);
   // cluster glass edge and the black surround
-  B.add(black, slab(0.54, 0.16, 0.012, 0.02, 0.003), D, 0.905, 0.802, 0.15);
+  B.add(black, slab(0.54, 0.16, 0.012, 0.02, 0.003), D, 0.905 - 0.07, 0.802, 0.15);
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, toneMapped: false });
   const capMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0b, toneMapped: false });
   const needle = (u) => {
@@ -827,18 +830,23 @@ function buildE30() {
   for (const px of [-0.12, 0.0, 0.12]) B.add(silver, slab(0.07, 0.1, 0.016, 0.01, 0.004), D + px, 0.47, 0.64, -0.4);
 
   // ---- the outside you see: red bonnet, black cowl, parked wipers
-  B.add(paintT, slab(1.48, 0.03, 1.12, 0.02, 0.012), 0, 0.855, 1.78, 0.07);
+  // long, crowned bonnet in glossy paint (fake reflection, cabinKit)
+  const bonnetPaint = bonnetMaterial(0xb01e23);
+  const bonnetMesh = new THREE.Mesh(bonnetGeo(1.5, WS + 0.06, 0.885, 2.36, 0.83, { crown: 0.03, nose: 0.045, side: 0.05 }), bonnetPaint);
+  bonnetMesh.matrixAutoUpdate = false;
+  g.add(bonnetMesh);
   B.add(black, slab(1.44, 0.02, 0.13, 0.01, 0.006), 0, 0.88, WS + 0.07);
   for (const x of [0.34, -0.28]) B.add(black, slab(0.5, 0.012, 0.016, 0.004, 0.002), x, 0.893, WS + 0.06, 0, 0.08);
 
   // ---- steering column and the four-spoke sport wheel
-  B.add(black, slab(0.11, 0.1, 0.3, 0.04, 0.02), D, 0.74, 0.57, -0.38);
+  // (the wheel sits 4 cm lower than before, under the lowered cluster)
+  B.add(black, slab(0.11, 0.1, 0.3, 0.04, 0.02), D, 0.7, 0.57, -0.38);
   // wiper / indicator stalks
-  for (const s of [-1, 1]) B.add(black, new THREE.CapsuleGeometry(0.008, 0.13, 4, 8), D + s * 0.1, 0.76, 0.52, 0, 0, Math.PI / 2 + s * 0.15);
+  for (const s of [-1, 1]) B.add(black, new THREE.CapsuleGeometry(0.008, 0.13, 4, 8), D + s * 0.1, 0.72, 0.52, 0, 0, Math.PI / 2 + s * 0.15);
   B.into(g);
 
   const column = new THREE.Group();
-  column.position.set(D, 0.78, 0.42);
+  column.position.set(D, 0.74, 0.42);
   column.rotation.x = -0.38;
   g.add(column);
   const wheel = new THREE.Group();
@@ -869,13 +877,15 @@ function buildE30() {
   g.userData.sweep = Math.PI * 1.45;
   g.userData.speedMax = 240;
   g.userData.rpmMax = 7000;
-  g.userData.paint = paint;
+  g.userData.paint = bonnetPaint;
+  g.userData.lookDown = 0.7;
   g.userData.car = { idle: 820, redline: 6500, gears: 5 };
   g.userData.drive = { rpm: 820, gear: 1, odo: 186421, shift: 0 };
   g.userData.screens = [{ s: lcd, kind: 'lcd' }];
   // seated eye: ~0.55 m behind the hub (Bheko 24 Nov: "move the seat a lil bit forward",
   // was 0.65 m), 1.13 m up (E30 hip point ~0.42 m)
-  g.userData.eye = [D, 1.13, -0.13];
+  // 30 Nov: 4 cm higher and 3 cm forward, so the road and the bonnet clear the dash
+  g.userData.eye = [D, 1.17, -0.1];
   g.userData.fixedLift = 0;
   // wing mirrors where the E30 model has them (door front corner, z ~0.5)
   g.userData.mirror = { rearY: 1.29, rearZ: 0.53, roofY: ROOF, wingY: 0.99, wingZ: 0.58, wingZL: 0.84, camZ: 0.44 };
@@ -909,7 +919,7 @@ export function buildCockpit() {
 
 function pick(v) {
   const u = v.userData;
-  return { eye: u.eye, mirror: u.mirror, fixedLift: u.fixedLift, hideInMirror: u.hideInMirror, hub: u.hub || u.wheel };
+  return { eye: u.eye, mirror: u.mirror, fixedLift: u.fixedLift, hideInMirror: u.hideInMirror, hub: u.hub || u.wheel, lookDown: u.lookDown };
 }
 
 function variantFor(cu, cockpit, vehicle) {
@@ -932,10 +942,10 @@ function syncModel(u, mesh) {
   u.modelFor = mesh;
   const spec = mesh && mesh.userData.cockpit;
   if (spec && u.keepWipers) {
-    u.eye = spec.eye;
+    u.eye = u.eyeAdj ? spec.eye.map((v, i) => v + u.eyeAdj[i]) : spec.eye;
     // the small car's roof is tall: hang the rear-view mirror a little lower
     // so it is in the driver's view (it sat above the top of the screen)
-    u.mirror = spec.mirror ? { ...spec.mirror, rearY: Math.min(spec.mirror.rearY, spec.eye[1] + 0.17), rearZ: Math.max(spec.mirror.rearZ, 0.42) } : u.mirror;
+    u.mirror = spec.mirror ? { ...spec.mirror, rearY: Math.min(spec.mirror.rearY, u.eye[1] + 0.14), rearZ: Math.max(spec.mirror.rearZ, 0.42) } : u.mirror;
   }
   if (u.wiperCopies) for (const c of u.wiperCopies) c.mount.parent.remove(c.mount);
   u.wiperCopies = [];

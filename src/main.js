@@ -660,6 +660,9 @@ void main(){
   let cameraReady = false;
   let camSnap = true;
   const camPos = new THREE.Vector3();
+  // driver-view head motion (30 Nov): the head eases back under throttle,
+  // forward under braking and out in corners; a few cm at most, damped
+  const head = { v: null, x: 0, z: 0 };
   const camLook = new THREE.Vector3();
   const desiredPos = new THREE.Vector3();
   const desiredLook = new THREE.Vector3();
@@ -1054,9 +1057,21 @@ void main(){
       if (eye && cockpit.userData.fixedLift !== undefined) lift = cockpit.userData.fixedLift;
       cockpit.position.y = lift;
       ent.group.updateMatrixWorld(true);
-      const ex = eye ? eye[0] : mode.local[0];
+      let ex = eye ? eye[0] : mode.local[0];
       const ey = eye ? eye[1] : mode.local[1];
-      const ez = eye ? eye[2] : mode.local[2];
+      let ez = eye ? eye[2] : mode.local[2];
+      if (mode.cockpit && dt > 0) {
+        const v = vehicle.speed || 0;
+        const acc = head.v === null ? 0 : (v - head.v) / Math.max(dt, 1 / 120);
+        head.v = v;
+        const tz = Math.max(-0.03, Math.min(0.03, -acc * 0.004));
+        const tx = Math.max(-0.025, Math.min(0.025, -(vehicle.yawRate || 0) * Math.abs(v) * 0.003));
+        const k = 1 - Math.exp(-5 * Math.min(dt, 0.1));
+        head.z += (tz - head.z) * k;
+        head.x += (tx - head.x) * k;
+        ex += head.x;
+        ez += head.z;
+      } else head.v = null;
       camPos.set(ex, ey + lift, ez);
       ent.group.localToWorld(camPos);
       // with the seat 0.1 m further forward the passenger wing mirror sat
@@ -1065,7 +1080,11 @@ void main(){
       // and looks ~1.7 deg further down so the closer wheel, the gauges and
       // the right wing mirror sit clear of the R/N/D stack
       const turnIn = mode.cockpit ? -Math.sign(ex || -1) * 0.85 : 0;
-      camLook.set(ex + turnIn, ey + lift - (mode.cockpit ? 1.2 : 0.25), ez + 12);
+      // (30 Nov: each cabin sets its own look-down, lookDown metres over 12 m:
+      // ~0.7 puts the horizon a little above the middle, the bonnet strip
+      // under it and the dash top at ~62% of the screen)
+      const lookDown = mode.cockpit ? cockpit.userData.lookDown ?? 1.2 : 0.25;
+      camLook.set(ex + turnIn, ey + lift - lookDown, ez + 12);
       ent.group.localToWorld(camLook);
       camera.position.copy(camPos);
       camera.lookAt(camLook);
