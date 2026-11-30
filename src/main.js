@@ -37,6 +37,8 @@ import { MallInteriors } from './world/mallInteriors.js';
 import { Router } from './game/router.js';
 import { BigMap } from './ui/bigmap.js';
 import { buildCockpit, updateCockpit, DRIVER_X } from './game/cockpit.js';
+import { seatFor, setSeat, resetSeat, SEAT_FOV } from './game/seat.js';
+import { SeatPanel } from './ui/seatPanel.js';
 import { loadSave, writeSave, clearSave } from './game/save.js';
 import { Medians } from './world/medians.js';
 import { Weather } from './world/weather.js';
@@ -676,6 +678,16 @@ void main(){
     { name: 'High camera', dist: 18, height: 8.5, ahead: 12, look: 1.2 }
   ];
   if (saved && Number.isInteger(saved.cam) && saved.cam >= 0 && saved.cam < CAM_MODES.length) camMode = saved.cam;
+  // adjustable driver seat (seat.js, 30 Nov 2026): the eye's offset from the
+  // cabin's default and the driver-view FOV, per car; loaded when the cabin
+  // changes. seatHold: the seat overlay is open (world still, view redraws)
+  let seat = { f: 0, u: 0, fov: SEAT_FOV.def };
+  let seatCar = null;
+  let seatLim = null;
+  let seatHold = false;
+  let seatDirty = false;
+  let driverShown = null;
+  let seatPanel = null;
   const RIDE_CAM = { name: 'Taxi ride', dist: 8, height: 3.2, ahead: 7, look: 1.6 }; // a passenger: close behind the taxi
   const cockpit = buildCockpit();
   vehicle.group.add(cockpit);
@@ -1058,8 +1070,18 @@ void main(){
       cockpit.position.y = lift;
       ent.group.updateMatrixWorld(true);
       let ex = eye ? eye[0] : mode.local[0];
-      const ey = eye ? eye[1] : mode.local[1];
+      let ey = eye ? eye[1] : mode.local[1];
       let ez = eye ? eye[2] : mode.local[2];
+      if (eye && cockpit.visible) {
+        // the driver's own seat position (seat.js): only the eye moves
+        if (seatCar !== vehicle.typeId || seatLim !== cockpit.userData.seat) {
+          seatCar = vehicle.typeId;
+          seatLim = cockpit.userData.seat;
+          seat = seatFor(seatCar, seatLim);
+        }
+        ey += seat.u;
+        ez += seat.f;
+      }
       if (mode.cockpit && dt > 0) {
         const v = vehicle.speed || 0;
         const acc = head.v === null ? 0 : (v - head.v) / Math.max(dt, 1 / 120);
@@ -1234,6 +1256,44 @@ void main(){
       setPaused(true);
     });
     if (menu) registerDialog(menu, { keepParent: true });
+    // seat overlay: the seat icon in the drawer (driver view only) or
+    // Settings > Seat position opens it; one popup at a time
+    seatPanel = new SeatPanel({
+      get: () => seat,
+      change: (df, du, dfov) => {
+        if (!seatCar) return;
+        seat = setSeat(seatCar, { f: seat.f + df, u: seat.u + du, fov: seat.fov + dfov }, seatLim);
+        seatDirty = true;
+      },
+      reset: () => {
+        if (!seatCar) return;
+        seat = resetSeat(seatCar);
+        seatDirty = true;
+      },
+      onClose: () => {
+        seatHold = false;
+        if (!paused) pauseAudio(false);
+        lastT = performance.now();
+      }
+    });
+    const openSeat = () => {
+      if (!driverShown || seatPanel.isOpen || dialogOpen()) return;
+      setDrawer(false);
+      seatHold = true;
+      seatDirty = true;
+      pauseAudio(true);
+      seatPanel.open();
+    };
+    document.getElementById('t-seat')?.addEventListener('pointerup', (e) => {
+      e.preventDefault();
+      openSeat();
+    });
+    document.getElementById('m-seat')?.addEventListener('click', () => {
+      menu?.classList.remove('open');
+      setPaused(false);
+      lastT = performance.now();
+      openSeat();
+    });
     // lock / unlock game input the moment a popup opens or closes (not a frame later)
     onDialogChange((open) => {
       input.locked = open;
@@ -1495,6 +1555,18 @@ void main(){
       } catch {}
     }
     if (paused) return; // nothing moves or draws; the last frame stays on screen
+    if (seatHold) {
+      // seat overlay: the world holds still; only the view redraws as the seat moves
+      if (seatDirty) {
+        seatDirty = false;
+        try {
+          seatFrame();
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      return;
+    }
     try {
       frameBody(raw);
       if (holdAfterFirst) {
@@ -1510,6 +1582,15 @@ void main(){
         window.__izkShowError('in-game error: ' + (err && err.message ? err.message : String(err)));
       }
     }
+  }
+  function seatFrame() {
+    updateCamera(0, true);
+    camera.fov = seat.fov;
+    camera.updateProjectionMatrix();
+    mirrorFrame();
+    sharp.render(scene, camera);
+    renderer.getSize(fullView);
+    renderer.setViewport(0, 0, fullView.x, fullView.y);
   }
   function frameBody(raw) {
     // crash guard: clear the boot flag once ~20 s ran fine
@@ -1652,6 +1733,15 @@ void main(){
     }
     hud.updateGear?.(inVehicle ? input.gear : '');
     updateCamera(dt, !cameraReady || camSnap);
+    // the seat controls only show in the driver view
+    const drv = cockpit.visible && !riding();
+    if (drv !== driverShown) {
+      driverShown = drv;
+      document.getElementById('t-seat')?.classList.toggle('none', !drv);
+      const ms = document.getElementById('m-seat');
+      if (ms) ms.style.display = drv ? '' : 'none';
+      if (!drv && seatPanel && seatPanel.isOpen) seatPanel.close();
+    }
     if (shake > 0.01) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
@@ -1701,7 +1791,9 @@ void main(){
     if (streetLifeOn) streetLife.update(wdt, ent.x, ent.z, now.getHours() + now.getMinutes() / 60, inVehicle ? vehicle : null, traffic.onCrash); // walkers move in a line: one call is fine at x4
 
     // driver view: a real seated field of view (72-78 deg); outside: 62-74
-    const targetFov = inVehicle && cockpit.visible ? 72 + Math.min(6, (vehicle.speedKmh / 180) * 6) : inVehicle ? 62 + Math.min(12, (vehicle.speedKmh / 180) * 12) : 62;
+    // 30 Nov (later): the driver view's own FOV is the seat's (55-75, default
+    // 65, the mobile-sim look), widening a little with speed
+    const targetFov = inVehicle && cockpit.visible ? seat.fov + Math.min(4, (Math.abs(vehicle.speedKmh) / 180) * 4) : inVehicle ? 62 + Math.min(12, (vehicle.speedKmh / 180) * 12) : 62;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 3);
       camera.updateProjectionMatrix();

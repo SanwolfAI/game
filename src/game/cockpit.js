@@ -878,14 +878,20 @@ function buildE30() {
   g.userData.speedMax = 240;
   g.userData.rpmMax = 7000;
   g.userData.paint = bonnetPaint;
-  g.userData.lookDown = 0.7;
+  // 30 Nov (owner: "it's like I'm far from the windscreen ... not like any
+  // other games"): the mobile-sim convention: eye right behind the wheel, the
+  // wheel's top rim and the gauges at the bottom edge, the hood top ~2/3 down
+  g.userData.lookDown = 0.6;
+  // how far the adjustable seat (seat.js) may move the eye from here, metres
+  g.userData.seat = { fwd: 0.12, back: 0.14, up: 0.08, down: 0.1 };
   g.userData.car = { idle: 820, redline: 6500, gears: 5 };
   g.userData.drive = { rpm: 820, gear: 1, odo: 186421, shift: 0 };
   g.userData.screens = [{ s: lcd, kind: 'lcd' }];
   // seated eye: ~0.55 m behind the hub (Bheko 24 Nov: "move the seat a lil bit forward",
   // was 0.65 m), 1.13 m up (E30 hip point ~0.42 m)
   // 30 Nov: 4 cm higher and 3 cm forward, so the road and the bonnet clear the dash
-  g.userData.eye = [D, 1.17, -0.1];
+  // 30 Nov (later): 6 cm closer to the wheel and the windscreen
+  g.userData.eye = [D, 1.17, -0.04];
   g.userData.fixedLift = 0;
   // wing mirrors where the E30 model has them (door front corner, z ~0.5)
   g.userData.mirror = { rearY: 1.29, rearZ: 0.53, roofY: ROOF, wingY: 0.99, wingZ: 0.58, wingZL: 0.84, camZ: 0.44 };
@@ -919,7 +925,7 @@ export function buildCockpit() {
 
 function pick(v) {
   const u = v.userData;
-  return { eye: u.eye, mirror: u.mirror, fixedLift: u.fixedLift, hideInMirror: u.hideInMirror, hub: u.hub || u.wheel, lookDown: u.lookDown };
+  return { eye: u.eye, mirror: u.mirror, fixedLift: u.fixedLift, hideInMirror: u.hideInMirror, hub: u.hub || u.wheel, lookDown: u.lookDown, seat: u.seat };
 }
 
 function variantFor(cu, cockpit, vehicle) {
