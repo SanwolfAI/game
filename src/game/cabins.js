@@ -480,10 +480,13 @@ function drawLCD(style) {
 // VW Polo Vivo (the HD small car's shell: windscreen, doors and roof sit
 // where the small car model has them; its wipers stay drawn)
 // ---------------------------------------------------------------------------
+// 30 Nov (later): the sim-style seat: 11 cm closer to the wheel and the glass
+// than the small car's own eye point, 1 cm lower (was +3 cm up, +3 cm forward)
+const POLO_EYE = [0, -0.01, 0.11];
 export function buildPolo(spec) {
   const g = new THREE.Group();
   g.name = 'cabinPolo';
-  const eye = spec && spec.eye ? spec.eye.map((v, i) => v + [0, 0.03, 0.03][i]) : [-0.343, 1.452, 0.01];
+  const eye = spec && spec.eye ? spec.eye.map((v, i) => v + POLO_EYE[i]) : [-0.343, 1.412, 0.09];
   const D = eye[0];
   const S = {
     D,
@@ -600,8 +603,11 @@ export function buildPolo(spec) {
     hideInMirror: [column],
     // 30 Nov: a touch higher and further forward than the small car's own
     // eye point, looking less far down: the road, the bonnet edge, then the dash
-    eyeAdj: [0, 0.03, 0.03],
-    lookDown: 0.7,
+    eyeAdj: POLO_EYE,
+    // 30 Nov (later): the mobile-sim view: the wheel's top rim and the gauges
+    // at the bottom edge, the dash top ~2/3 down, the windscreen filling the rest
+    lookDown: 0.9,
+    seat: { fwd: 0.1, back: 0.14, up: 0.1, down: 0.1 },
     keepWipers: true // the small car's own wipers, copied in, sweep in the rain
   });
   return g;
@@ -694,7 +700,7 @@ export function buildQuantum() {
     seatH: 1.12,
     hub: [D, 1.27, 0.98],
     colTilt: 0.72,
-    eye: [D, 1.76, 0.46], // high and upright, over the front wheels
+    eye: [D, 1.68, 0.61], // high and upright, over the front wheels (30 Nov: 15 cm closer to the glass, 8 cm lower)
     sleeve: 0x3b3f2f,
     mirror: { rearY: 1.84, rearZ: 1.26, roofY: 1.94, wingY: 1.52, wingZ: 1.55, wingZL: 1.55, camZ: 1.45 },
     car: { idle: 750, redline: 5200, gears: 5 },
@@ -797,7 +803,8 @@ export function buildQuantum() {
     speedMax: 180,
     rpmMax: 6000,
     paint,
-    lookDown: 0.7,
+    lookDown: 1.5,
+    seat: { fwd: 0.08, back: 0.16, up: 0.1, down: 0.1 },
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });
@@ -826,7 +833,7 @@ export function buildHilux(variant = 'hilux') {
     seatH: 0.86,
     hub: [D, 0.99, 0.47],
     colTilt: 0.42,
-    eye: [D, 1.55, 0.0], // 30 Nov: high seat, a little forward
+    eye: [D, 1.47, 0.1], // 30 Nov: high seat; later 10 cm closer to the glass and 8 cm lower (sim view)
     sleeve: variant === 'saps' ? 0x1d2a4a : 0x4a4f3a,
     mirror: { rearY: 1.66, rearZ: 0.6, roofY: 1.74, wingY: 1.25, wingZ: 0.78, wingZL: 0.78, camZ: 0.68 },
     car: { idle: 780, redline: 4600, gears: 5 },
@@ -910,7 +917,8 @@ export function buildHilux(variant = 'hilux') {
     speedMax: 200,
     rpmMax: 5000,
     paint,
-    lookDown: 0.7,
+    lookDown: 1.5,
+    seat: { fwd: 0.08, back: 0.12, up: 0.1, down: 0.1 },
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });

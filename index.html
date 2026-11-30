@@ -515,6 +515,7 @@
         font-size: 14px; letter-spacing: 0.5px; background: rgba(255, 207, 92, 0.88); color: #17202a; border-color: #ffe08a; white-space: nowrap; }
       #touch #t-act.none { display: none; }
       #touch #t-doors.none { display: none !important; }
+      #touch #t-seat.none { display: none !important; }
       /* ---- Taxi passenger: route picker + ride bar (taxiRide.js) ---- */
       .ride-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
       .ride-opt { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; font-size: 14px; padding: 8px 10px; }
@@ -683,6 +684,7 @@
   <body>
     <svg id="ico-sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
       <!-- HUD icons: Lucide (ISC, lucide.dev) and our own drawings; see src/assets/hd/CREDITS.txt -->
+      <symbol id="i-seat" viewBox="0 0 24 24"><path d="M7 3.5c1.2 0 2 .8 2.2 2l1.3 8.5h6.2a1.8 1.8 0 0 1 0 3.6H9.2a2 2 0 0 1-2-1.7L5.6 6.2C5.4 4.7 6 3.5 7 3.5z" /><path d="M8 20.5h9" /><path d="M14.5 17.6v2.9" /></symbol>
       <symbol id="i-cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /> <circle cx="12" cy="13" r="3" /></symbol>
       <symbol id="i-car" viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" /> <circle cx="7" cy="17" r="2" /> <path d="M9 17h6" /> <circle cx="17" cy="17" r="2" /></symbol>
       <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z" /> <path d="M15 5.764v15" /> <path d="M9 3.236v15" /></symbol>
@@ -801,6 +803,7 @@
           <div class="tbtn small" id="t-map" data-action="map" data-press="true" aria-label="Map"><svg class="ico"><use href="#i-map"/></svg></div>
           <div class="tbtn small" id="t-gps" data-action="destination" data-press="true" aria-label="GPS destination"><svg class="ico"><use href="#i-gps"/></svg></div>
           <div class="tbtn small" id="t-cam" data-action="camera" data-press="true" aria-label="Camera view"><svg class="ico"><use href="#i-cam"/></svg></div>
+          <div class="tbtn small none" id="t-seat" aria-label="Seat position (driver view)"><svg class="ico"><use href="#i-seat"/></svg></div>
           <div class="tbtn small" id="t-cycle" data-action="cycle" data-press="true" aria-label="Change car"><svg class="ico"><use href="#i-car"/></svg></div>
           <div class="tbtn small" id="t-interact" data-action="interact" data-press="true" aria-label="Get in or out"><svg class="ico"><use href="#i-door"/></svg></div>
           <div class="tbtn small none" id="t-doors" data-action="doors" data-press="true" aria-label="Open or close the doors"><svg class="ico"><use href="#i-cardoor"/></svg></div>
@@ -831,6 +834,7 @@
         <div class="m-row">Steering sensitivity
           <button id="m-sdn" type="button">−</button><b id="m-sval">1.0×</b><button id="m-sup" type="button">+</button>
         </div>
+        <button id="m-seat" type="button" style="display:none">Seat position</button>
         <button id="m-new" type="button">New game (back to the CBD)</button>
         <button id="m-safe" type="button">Restart in safe mode</button>
       </div>
