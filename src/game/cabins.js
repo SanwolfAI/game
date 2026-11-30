@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.js';
-import { slab, across, Baker, cabinMaterial, shinyMaterial, canvasTex, LiveScreen, drawDial, addNeedle, buildWheel, addHands, glowFace, tubeMatrix } from './cabinKit.js';
+import { slab, across, Baker, cabinMaterial, shinyMaterial, canvasTex, LiveScreen, drawDial, addNeedle, buildWheel, addHands, glowFace, tubeMatrix, dashWarp, bonnetGeo, bonnetMaterial } from './cabinKit.js';
 import { gearLabel } from './drive.js';
 
 // Driver-view cabins for the Polo Vivo, the Toyota Quantum taxi and the
@@ -43,13 +43,14 @@ function shell(B, M, S) {
     const a = V(s * (WS.bw - 0.03), WS.by + 0.01, WS.bz - 0.02);
     const b = V(s * (WS.tw - 0.03), WS.ty - 0.01, WS.tz + 0.02);
     const { m, len } = tubeMatrix(a, b);
-    const pg = new THREE.CylinderGeometry(0.042, 0.046, len, 8, 1);
-    pg.scale(1.15, 1, 0.55);
+    // thin (30 Nov: they hid the cars at junctions)
+    const pg = new THREE.CylinderGeometry(0.03, 0.034, len, 8, 1);
+    pg.scale(1.05, 1, 0.6);
     B.addM(M.plastic, pg, col.pillar, m);
     const a2 = V(s * (WS.bw - 0.085), WS.by + 0.02, WS.bz - 0.01);
     const b2 = V(s * (WS.tw - 0.08), WS.ty - 0.02, WS.tz + 0.02);
     const t2 = tubeMatrix(a2, b2);
-    const fg = new THREE.CylinderGeometry(0.014, 0.014, t2.len, 6);
+    const fg = new THREE.CylinderGeometry(0.01, 0.01, t2.len, 6);
     fg.scale(1, 1, 0.3);
     B.addM(M.plastic, fg, 0x0c0c0d, t2.m);
   }
@@ -126,27 +127,46 @@ function seat(B, M, S, x, z, driver = false) {
 
 // The dashboard: one moulded profile across the car, lowered in front of the
 // driver into a recess (a shelf and a back wall) the instrument face sits on.
-function dashboard(B, M, color, prof, recess, D, rw, half) {
+// rwarp (optional) lowers the recess and everything in front of the driver
+// (binnacle, cluster) so the bonnet shows over it; shade darkens the dash
+// toward its foot, vary gives each moulding a slightly different tone.
+function dashboard(B, M, color, prof, recess, D, rw, half, rwarp = null) {
   const l0 = D + rw / 2;
   const r0 = D - rw / 2;
+  let top = -1e9;
+  let foot = 1e9;
+  for (const p of prof) {
+    top = Math.max(top, p[1]);
+    foot = Math.min(foot, p[1]);
+  }
+  B.shade = { y0: foot, y1: top, k: 0.38 };
   B.add(M.plastic, across(prof, half - l0, (half + l0) / 2, 0.008, 2), color);
   B.add(M.plastic, across(prof, r0 + half, (r0 - half) / 2, 0.008, 2), color);
-  B.add(M.plastic, across(recess, rw, D, 0.002, 0), color);
+  B.warp = rwarp;
+  B.add(M.plastic, across(recess, rw, D, 0.002, 0), new THREE.Color(color).multiplyScalar(0.9));
+  B.warp = null;
+  B.shade = null;
 }
 
-// The bonnet you see over the dash: a crowned panel sloping away, its
-// front edge rounded down (car colour).
-function bonnet(w, z0, y0, z1, y1) {
-  const geo = new THREE.BoxGeometry(w, 0.03, z1 - z0, 10, 1, 4);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) / (w / 2);
-    const t = p.getZ(i) / (z1 - z0) + 0.5;
-    p.setY(i, p.getY(i) + y0 + (y1 - y0) * t + 0.045 * (1 - x * x) - 0.05 * Math.pow(Math.max(0, t - 0.85) / 0.15, 2) - 0.03 * Math.pow(Math.abs(x), 6));
-    p.setZ(i, p.getZ(i) + (z0 + z1) / 2);
-  }
-  geo.computeVertexNormals();
-  return geo;
+// The binnacle: a hood over the cluster with two cheeks running down into
+// the dash (a profile in z, y for the brow, its depth and the cheek line).
+function binnacle(B, M, color, D, w, brow, cheek, warp) {
+  B.warp = warp;
+  B.add(M.plastic, across(brow, w, D, 0.006, 2), color);
+  for (const s of [-1, 1]) B.add(M.plastic, across(cheek, 0.028, D + s * (w / 2 - 0.012), 0.006, 0), new THREE.Color(color).multiplyScalar(0.92));
+  B.warp = null;
+}
+const warpAt = (w, x, y, z) => (w ? w(x, y, z) : 0);
+
+// The bonnet over the dash in the car's own paint, with its fake gloss
+// (cabinKit bonnetMaterial). Returns the material (its colour follows the car).
+function addBonnet(g, w, z0, y0, z1, y1, opt, color) {
+  const paint = bonnetMaterial(color);
+  const m = new THREE.Mesh(bonnetGeo(w, z0, y0, z1, y1, opt), paint);
+  m.matrixAutoUpdate = false;
+  m.name = 'bonnet';
+  g.add(m);
+  return paint;
 }
 
 // Steering column + wheel + hands. Returns { column, wheel }.
@@ -463,7 +483,7 @@ function drawLCD(style) {
 export function buildPolo(spec) {
   const g = new THREE.Group();
   g.name = 'cabinPolo';
-  const eye = spec && spec.eye ? spec.eye.slice() : [-0.343, 1.422, -0.02];
+  const eye = spec && spec.eye ? spec.eye.map((v, i) => v + [0, 0.03, 0.03][i]) : [-0.343, 1.452, 0.01];
   const D = eye[0];
   const S = {
     D,
@@ -493,13 +513,16 @@ export function buildPolo(spec) {
   // ---- dashboard: soft-touch moulding, recess for the cluster
   const prof = [[0.64, 0.6], [0.63, 0.88], [0.62, 0.975], [0.655, 1.07], [0.74, 1.125], [0.86, 1.14], [0.95, 1.13], [0.97, 1.1], [0.97, 0.6]];
   const recess = [[0.64, 0.6], [0.63, 0.88], [0.62, 0.975], [0.645, 1.06], [0.7, 1.075], [0.745, 1.078], [0.81, 1.235], [0.86, 1.16], [0.95, 1.13], [0.97, 1.1], [0.97, 0.6]];
-  dashboard(B, M, 0x4a4d53, prof, recess, D, 0.42, S.HW + 0.02);
+  // the recess, binnacle and cluster sit 5 cm lower than the shell's line so
+  // the bonnet shows over them (fading back to the dash at the glass)
+  const RW = dashWarp(0.05, 0.98, 0.1, 0.5, 0.6, 0.86, 0.95);
+  dashboard(B, M, 0x4a4d53, prof, recess, D, 0.42, S.HW + 0.02, RW);
   // decor strip across the passenger side (titanium grey) and glovebox
   B.add(M.metal, slab(0.62, 0.035, 0.012, 0.01, 0.004), 0x7d838b, 0.31, 0.985, 0.612, -0.12);
   B.add(M.plastic, slab(0.5, 0.004, 0.004, 0.002, 0.001), 0x101113, 0.33, 0.8, 0.632);
   B.add(M.metal, slab(0.07, 0.016, 0.01, 0.006, 0.002), 0x9aa0a7, 0.33, 0.9, 0.632);
-  // binnacle brow over the cluster
-  B.add(M.plastic, across([[0.66, 1.235], [0.7, 1.262], [0.79, 1.272], [0.86, 1.25], [0.87, 1.17], [0.81, 1.245], [0.73, 1.24], [0.685, 1.228]], 0.44, D, 0.006, 2), 0x46494e);
+  // binnacle: a curved brow hooding the cluster, cheeks down into the dash
+  binnacle(B, M, 0x3f4247, D, 0.46, [[0.65, 1.232], [0.69, 1.262], [0.79, 1.274], [0.87, 1.25], [0.88, 1.17], [0.81, 1.246], [0.73, 1.242], [0.68, 1.226]], [[0.655, 1.06], [0.655, 1.2], [0.68, 1.245], [0.8, 1.26], [0.88, 1.17], [0.88, 1.06]], RW);
   // round side vents with chrome rings, two square centre vents
   for (const s of [-1, 1]) {
     B.add(M.plastic, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 12), 0x0e0f11, s * 0.56, 1.03, 0.625, Math.PI / 2 - 0.15, 0, 0);
@@ -533,21 +556,18 @@ export function buildPolo(spec) {
   B.add(M.leather, slab(0.035, 0.03, 0.26, 0.012, 0.006), 0x1a1a1c, 0.05, 0.69, -0.15, 0.3);
   for (const s of [-1, 1]) B.add(M.plastic, new THREE.CylinderGeometry(0.035, 0.03, 0.04, 16, 1, true), 0x0b0c0e, 0.05 + s * 0.045, 0.64, 0.08);
 
-  // ---- bonnet seen through the windscreen (car colour), black cowl
-  const paint = shinyMaterial(80, 0.2);
-  paint.vertexColors = false;
-  paint.color.set(0x2f6fb5);
-  const P = new Baker();
-  P.add(paint, bonnet(1.42, 0.96, 1.09, 1.75, 0.95), 0xffffff);
-  P.into(g);
-  B.add(M.plastic, slab(1.36, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.115, 0.98, 0.15);
+  // ---- bonnet seen through the windscreen (car colour, glossy), black
+  // cowl. Short and sloping, but lifted so its edge shows over the dash
+  // (30 Nov: "you can't even see a tiny bit of the front of the car")
+  const paint = addBonnet(g, 1.44, 0.99, 1.13, 1.82, 1.085, { crown: 0.035, nose: 0.055, side: 0.06 }, 0x2f6fb5);
+  B.add(M.plastic, slab(1.36, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.12, 0.985, 0.15);
 
   B.into(g);
 
   // ---- instruments: dial faces + needles, the centre display, the nav screen
   const faceW = 0.34;
   const faceH = (faceW * 320) / 1024;
-  const face = glowFace(faceW, faceH, poloClusterFace(), D, 1.134, 0.758, 0.42);
+  const face = glowFace(faceW, faceH, poloClusterFace(), D, 1.134 + warpAt(RW, D, 1.134, 0.758), 0.758, 0.42);
   g.add(face);
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f, toneMapped: false });
   const u = (px) => ((px - 512) / 1024) * faceW;
@@ -578,6 +598,10 @@ export function buildPolo(spec) {
       { s: nav, kind: 'nav' }
     ],
     hideInMirror: [column],
+    // 30 Nov: a touch higher and further forward than the small car's own
+    // eye point, looking less far down: the road, the bonnet edge, then the dash
+    eyeAdj: [0, 0.03, 0.03],
+    lookDown: 0.7,
     keepWipers: true // the small car's own wipers, copied in, sweep in the rain
   });
   return g;
@@ -670,7 +694,7 @@ export function buildQuantum() {
     seatH: 1.12,
     hub: [D, 1.27, 0.98],
     colTilt: 0.72,
-    eye: [D, 1.74, 0.42],
+    eye: [D, 1.76, 0.46], // high and upright, over the front wheels
     sleeve: 0x3b3f2f,
     mirror: { rearY: 1.84, rearZ: 1.26, roofY: 1.94, wingY: 1.52, wingZ: 1.55, wingZL: 1.55, camZ: 1.45 },
     car: { idle: 750, redline: 5200, gears: 5 },
@@ -684,7 +708,12 @@ export function buildQuantum() {
   const prof = [[1.2, 0.86], [1.18, 1.1], [1.19, 1.21], [1.25, 1.285], [1.45, 1.315], [1.86, 1.325], [1.93, 1.3], [1.93, 0.86]];
   const recess = [[1.2, 0.86], [1.18, 1.1], [1.19, 1.2], [1.215, 1.232], [1.225, 1.235], [1.29, 1.36], [1.45, 1.33], [1.86, 1.325], [1.93, 1.3], [1.93, 0.86]];
   dashboard(B, M, 0x605e59, prof, recess, D, 0.46, S.HW + 0.02);
-  B.add(M.plastic, across([[1.2, 1.39], [1.24, 1.42], [1.33, 1.432], [1.4, 1.41], [1.4, 1.36], [1.33, 1.39], [1.26, 1.385], [1.225, 1.375]], 0.5, D, 0.01, 2), 0x55565a);
+  binnacle(B, M, 0x515256, D, 0.5, [[1.19, 1.39], [1.235, 1.422], [1.33, 1.434], [1.41, 1.41], [1.41, 1.33], [1.33, 1.392], [1.26, 1.386], [1.22, 1.374]], [[1.195, 1.2], [1.195, 1.36], [1.23, 1.41], [1.33, 1.42], [1.41, 1.33], [1.41, 1.2]], null);
+  // the deep dash top: a darker anti-glare pad toward the glass, a tray line
+  B.shade = { y0: 1.29, y1: 1.33, k: 0.25 };
+  B.add(M.leather, slab(1.5, 0.012, 0.36, 0.004, 0.002), 0x4a4945, 0, 1.326, 1.7);
+  B.add(M.plastic, slab(0.5, 0.02, 0.012, 0.004, 0.002), 0x3e3d3a, -0.25, 1.33, 1.5);
+  B.shade = null;
   // centre stack: radio (decal) and heater slides, two square vents
   B.add(M.plastic, slab(0.3, 0.3, 0.06, 0.02, 0.01), 0x6a6862, 0.02, 1.07, 1.15, -0.1);
   for (const s of [-1, 1]) {
@@ -736,14 +765,18 @@ export function buildQuantum() {
   tree.closePath();
   B.add(M.plastic, new THREE.ShapeGeometry(tree), 0x1f9a3c, 0.0, S.WS.ty - 0.26, S.WS.tz + 0.02, 0, Math.PI, 0);
   B.add(M.plastic, new THREE.CylinderGeometry(0.0012, 0.0012, 0.14, 4), 0xdddddd, 0.0, S.WS.ty - 0.13, S.WS.tz + 0.02);
-  // parked wipers at the base of the glass
-  for (const x of [0.36, -0.36]) B.add(M.plastic, slab(0.62, 0.014, 0.018, 0.004, 0.002), 0x141416, x, 1.37, 1.98, -0.55, 0, 0.06);
+  // the nose you see from the cab-over seat: wiper cowl, parked wipers and
+  // the front edge of the cab rolling down (30 Nov: "a flat nose is fine
+  // but show the wiper cowl/nose edge")
+  B.add(M.plastic, slab(1.66, 0.03, 0.14, 0.01, 0.005), 0x0f1011, 0, 1.35, 1.99, 0.1);
+  for (const x of [0.36, -0.36]) B.add(M.plastic, slab(0.62, 0.014, 0.018, 0.004, 0.002), 0x141416, x, 1.372, 1.98, -0.55, 0, 0.06);
+  const paint = addBonnet(g, 1.7, 2.03, 1.372, 2.32, 1.362, { crown: 0.015, nose: 0.05, side: 0.06 }, 0xf2f2ee);
   B.into(g);
 
   // ---- instruments: Toyota white-on-black, orange needles, small display
   const faceW = 0.42;
   const faceH = (faceW * 300) / 1024;
-  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#07080a', face: ['#101114', '#050607'], tick: '#f2f3f5', num: '#f2f3f5', glow: null, needle: '#ff6a1a', speedMax: 180, every: 20, rpmMax: 6, red: 5 / 6, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.296, 1.246, 0.55);
+  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#07080a', face: ['#101114', '#050607'], tick: '#f6f7f9', num: '#f6f7f9', glow: '#ffffff', needle: '#ff6a1a', speedMax: 180, every: 20, rpmMax: 6, red: 5 / 6, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.296, 1.246, 0.55);
   g.add(face);
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, toneMapped: false });
   const u = (px) => ((px - 512) / 1024) * faceW;
@@ -763,6 +796,8 @@ export function buildQuantum() {
     sweep: Math.PI * 1.45,
     speedMax: 180,
     rpmMax: 6000,
+    paint,
+    lookDown: 0.7,
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });
@@ -791,7 +826,7 @@ export function buildHilux(variant = 'hilux') {
     seatH: 0.86,
     hub: [D, 0.99, 0.47],
     colTilt: 0.42,
-    eye: [D, 1.5, -0.04],
+    eye: [D, 1.55, 0.0], // 30 Nov: high seat, a little forward
     sleeve: variant === 'saps' ? 0x1d2a4a : 0x4a4f3a,
     mirror: { rearY: 1.66, rearZ: 0.6, roofY: 1.74, wingY: 1.25, wingZ: 0.78, wingZL: 0.78, camZ: 0.68 },
     car: { idle: 780, redline: 4600, gears: 5 },
@@ -804,8 +839,11 @@ export function buildHilux(variant = 'hilux') {
   // ---- tall, chunky dash: hard grained grey plastic, cluster recess
   const prof = [[0.64, 0.6], [0.61, 0.9], [0.62, 1.02], [0.68, 1.1], [0.8, 1.15], [1.05, 1.16], [1.13, 1.13], [1.13, 0.6]];
   const recess = [[0.64, 0.6], [0.61, 0.9], [0.62, 1.02], [0.65, 1.06], [0.735, 1.062], [0.8, 1.21], [0.86, 1.17], [1.05, 1.16], [1.13, 1.13], [1.13, 0.6]];
-  dashboard(B, M, 0x54585e, prof, recess, D, 0.4, S.HW + 0.02);
-  B.add(M.plastic, across([[0.665, 1.222], [0.7, 1.25], [0.79, 1.262], [0.86, 1.24], [0.87, 1.17], [0.8, 1.235], [0.73, 1.232], [0.69, 1.218]], 0.44, D, 0.006, 2), 0x55585e);
+  const RW = dashWarp(0.03, 1.0, 0.1, 0.5, 0.6, 1.0, 1.1);
+  dashboard(B, M, 0x54585e, prof, recess, D, 0.4, S.HW + 0.02, RW);
+  binnacle(B, M, 0x4b4f55, D, 0.46, [[0.655, 1.222], [0.695, 1.252], [0.79, 1.264], [0.87, 1.24], [0.88, 1.17], [0.8, 1.236], [0.73, 1.233], [0.685, 1.218]], [[0.66, 1.06], [0.66, 1.19], [0.69, 1.235], [0.8, 1.25], [0.88, 1.17], [0.88, 1.06]], RW);
+  // a raised, textured top pad across the passenger side (rubbery grey)
+  B.add(M.floor, slab(0.62, 0.012, 0.3, 0.004, 0.002), 0x2e3135, 0.36, 1.162, 0.92);
   // passenger grab handle and glovebox
   B.add(M.plastic, slab(0.3, 0.035, 0.04, 0.017, 0.008), 0x232528, 0.42, 1.02, 0.6);
   for (const s of [-1, 1]) B.add(M.plastic, slab(0.035, 0.06, 0.05, 0.012, 0.006), 0x232528, 0.42 + s * 0.15, 1.0, 0.615);
@@ -837,12 +875,9 @@ export function buildHilux(variant = 'hilux') {
   B.add(M.plastic, slab(S.HW * 2, 0.05, 0.05, 0.02, 0.01), 0x2a2c2f, 0, S.ROOF - 0.02, S.back);
   for (const s of [-1, 1]) B.add(M.plastic, slab(0.3, S.ROOF - S.BELT, 0.05, 0.02, 0.01), 0x3a3c40, s * (S.HW - 0.15), (S.ROOF + S.BELT) / 2, S.back);
   // bonnet (car colour) and cowl; the SAPS van gets a dash radio handset
-  const paint = shinyMaterial(80, 0.2);
-  paint.vertexColors = false;
-  paint.color.set(variant === 'saps' ? 0xffffff : 0xe8e6df);
-  const P = new Baker();
-  P.add(paint, bonnet(1.62, 1.14, 1.1, 2.45, 1.02), 0xffffff);
-  P.into(g);
+  // long, flat and high: you see most of it (30 Nov owner: "Hilux: high
+  // seat, long bonnet visible")
+  const paint = addBonnet(g, 1.64, 1.15, 1.14, 2.55, 1.1, { crown: 0.03, nose: 0.05, side: 0.05 }, variant === 'saps' ? 0xffffff : 0xe8e6df);
   B.add(M.plastic, slab(1.5, 0.02, 0.12, 0.01, 0.005), 0x0e0f10, 0, 1.15, 1.17, 0.12);
   for (const x of [0.36, -0.32]) B.add(M.plastic, slab(0.55, 0.014, 0.018, 0.004, 0.002), 0x141416, x, 1.165, 1.16, 0, 0.06, 0);
   if (variant === 'saps') {
@@ -854,7 +889,7 @@ export function buildHilux(variant = 'hilux') {
   // ---- instruments: plain white-on-black, a small amber display
   const faceW = 0.36;
   const faceH = (faceW * 300) / 1024;
-  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#07080a', face: ['#121316', '#060708'], tick: '#eef0f2', num: '#eef0f2', glow: null, needle: '#ff5a1a', speedMax: 200, every: 40, rpmMax: 5, red: 4.2 / 5, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.115, 0.75, 0.4);
+  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#07080a', face: ['#121316', '#060708'], tick: '#fff4e2', num: '#ffd9a0', glow: '#ff9a2a', needle: '#ff5a1a', speedMax: 200, every: 40, rpmMax: 5, red: 4.2 / 5, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.115 + warpAt(RW, D, 1.115, 0.75), 0.75, 0.4);
   g.add(face);
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, toneMapped: false });
   const u = (px) => ((px - 512) / 1024) * faceW;
@@ -875,6 +910,7 @@ export function buildHilux(variant = 'hilux') {
     speedMax: 200,
     rpmMax: 5000,
     paint,
+    lookDown: 0.7,
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });

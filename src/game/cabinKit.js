@@ -106,6 +106,14 @@ export class Baker {
     this.p = new THREE.Vector3();
     this.s = new THREE.Vector3();
     this.tris = 0;
+    // optional per-vertex tweaks for the parts added while they are set:
+    //  warp(x, y, z) -> dy  (lower a dashboard without rewriting its profile)
+    //  shade { y0, y1, k }  (darker toward y0: cheap baked occlusion)
+    //  vary  (0..0.1: each part's colour a little lighter or darker)
+    this.warp = null;
+    this.shade = null;
+    this.vary = 0;
+    this.seed = 1;
   }
   // add(mat, geo, colour, x, y, z, rx, ry, rz, sx, sy, sz)
   add(mat, geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -121,6 +129,10 @@ export class Baker {
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(matrix);
     const n = g.attributes.position.count;
+    if (this.warp) {
+      const pa = g.attributes.position.array;
+      for (let i = 0; i < n * 3; i += 3) pa[i + 1] += this.warp(pa[i], pa[i + 1], pa[i + 2]);
+    }
     // box-projected UVs (car space metres x density)
     const k = (mat.userData && mat.userData.uvScale) || 0;
     if (k > 0) {
@@ -150,11 +162,19 @@ export class Baker {
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     }
     _c.set(color === undefined || color === null ? 0xffffff : color);
+    if (this.vary) {
+      this.seed = (this.seed * 16807) % 2147483647;
+      _c.multiplyScalar(1 + this.vary * ((this.seed / 2147483647) * 2 - 1));
+    }
     const ca = new Float32Array(n * 3);
+    const sh = this.shade;
+    const pa = g.attributes.position.array;
     for (let i = 0; i < n; i++) {
-      ca[i * 3] = _c.r;
-      ca[i * 3 + 1] = _c.g;
-      ca[i * 3 + 2] = _c.b;
+      let f = 1;
+      if (sh) f = 1 - sh.k * (1 - Math.min(1, Math.max(0, (pa[i * 3 + 1] - sh.y0) / (sh.y1 - sh.y0))));
+      ca[i * 3] = _c.r * f;
+      ca[i * 3 + 1] = _c.g * f;
+      ca[i * 3 + 2] = _c.b * f;
     }
     g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
     let list = this.sets.get(mat);
@@ -473,4 +493,93 @@ export function cabinStats(root) {
     tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
   });
   return { calls, tris: Math.round(tris) };
+}
+
+// ---------------------------------------------------------------------------
+// Driver-view framing (30 Nov 2026, owner: "you can't even see a tiny bit of
+// the front of the car"; reference: a GTA-style inside cam): the dash top
+// sits at ~62% of the screen height and a strip of glossy bonnet shows above
+// it, so you can judge the gap to the car in front.
+// ---------------------------------------------------------------------------
+
+// A dashboard warp: parts above y0 drop by `drop` (blended in over `ramp`),
+// and only toward the front (from zA, full by zB), so the dash top comes
+// down without moving the console, the floor or the roof.
+// Optional zC..zD fades it out again toward the glass, so the far edge
+// still meets the windscreen base.
+export function dashWarp(drop, y0, ramp, zA, zB, zC = 1e9, zD = 1e9 + 1) {
+  const sm = (a, b, v) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  return (x, y, z) => -drop * sm(y0, y0 + ramp, y) * sm(zA, zB, z) * (1 - sm(zC, zD, z));
+}
+
+// The bonnet seen over the dash: a crowned panel from the cowl (z0, y0) to
+// the nose (z1, y1), its sides rolling down into the wings and its front
+// edge rounded down. UV v runs 0 (cowl) -> 1 (nose) for the reflection.
+// opt: { crown, nose (front roll-off), side (wing roll-off), flat }
+export function bonnetGeo(w, z0, y0, z1, y1, opt = {}) {
+  const crown = opt.crown ?? 0.04;
+  const nose = opt.nose ?? 0.05;
+  const side = opt.side ?? 0.04;
+  const geo = new THREE.PlaneGeometry(w, z1 - z0, 12, 8);
+  geo.rotateX(-Math.PI / 2); // facing up, +z toward the nose
+  const p = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const xn = p.getX(i) / (w / 2);
+    const t = p.getZ(i) / (z1 - z0) + 0.5;
+    const y = y0 + (y1 - y0) * t + crown * (1 - xn * xn) - nose * Math.pow(Math.max(0, t - 0.82) / 0.18, 2) - side * Math.pow(Math.abs(xn), 5);
+    p.setY(i, y);
+    p.setZ(i, z0 + t * (z1 - z0));
+    uv.setXY(i, xn * 0.5 + 0.5, t);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Fake reflection for the bonnet (no extra render pass, no env map): the
+// dark dash near the glass, a bright sky band, the street line near the
+// nose. Emissive (added on top of the lit paint), dimmed with the fill.
+let reflTex = null;
+function bonnetReflection() {
+  if (reflTex) return reflTex;
+  reflTex = canvasTex(64, 128, (g, W, H) => {
+    // canvas y = 0 is the nose (v = 1)
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0.0, '#4a4f55');
+    gr.addColorStop(0.07, '#20242a');
+    gr.addColorStop(0.13, '#8b939c');
+    gr.addColorStop(0.3, '#d6e0ea');
+    gr.addColorStop(0.55, '#a9b6c4');
+    gr.addColorStop(0.78, '#5b6570');
+    gr.addColorStop(0.9, '#16181b');
+    gr.addColorStop(1.0, '#050506');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, W, H);
+    // the A-pillars' dark reflections, slanting in from the sides
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    for (const s of [0, 1]) {
+      g.beginPath();
+      const x0 = s ? W : 0;
+      const d = s ? -1 : 1;
+      g.moveTo(x0, H * 0.15);
+      g.lineTo(x0 + d * W * 0.16, H * 0.15);
+      g.lineTo(x0 + d * W * 0.08, H);
+      g.lineTo(x0, H);
+      g.fill();
+    }
+  });
+  reflTex.anisotropy = 2;
+  return reflTex;
+}
+export function bonnetMaterial(color = 0xffffff, gloss = 0.55) {
+  const m = new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0x8a8a8a });
+  m.emissive = new THREE.Color(gloss, gloss, gloss);
+  m.emissiveMap = bonnetReflection();
+  m.emissiveIntensity = fillNow;
+  m.userData.uvScale = 0;
+  fillMats.add(m);
+  return m;
 }
