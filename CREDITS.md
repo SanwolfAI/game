@@ -18,6 +18,20 @@ Each model's licence file sits next to it in `src/assets/vehicles/`.
 
 Credit line for the small car: "Low Poly Small car" by scailman, CC BY 4.0, Sketchfab.
 
+## Police cars (AI-generated)
+
+Police Polo and Hilux models generated with Microsoft TRELLIS.2 (MIT licence).
+
+| Model | Made with | Licence | Used for |
+|---|---|---|---|
+| Police VW Polo sedan | Microsoft TRELLIS.2 (image-to-3D, https://github.com/microsoft/TRELLIS.2) from the owner's own reference renders | MIT (https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE) | Police cars in traffic and at police stations. `src/assets/vehicles/police-polo.glb` |
+| Police Toyota Hilux single cab with canopy | same | same | same, `src/assets/vehicles/police-hilux.glb` |
+
+Re-baked for the game (18.8k / 26.3k triangles, 1024 colour map). The generated
+lettering and badges were garbled, so "POLICE", the blue band with yellow edges
+and a plain gold star badge were painted over them. The official SAPS star
+emblem is a state insignia and is deliberately **not** copied.
+
 ## Car interiors (driver view)
 
 Built in code for this game (`src/game/cockpit.js`, `src/game/cabins.js`,

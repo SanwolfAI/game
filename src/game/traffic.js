@@ -8,6 +8,7 @@ import { hdTrafficType, hdTrafficWheels, hdPlates, pushPlates, hdNearCut2 } from
 import { GFX } from '../core/gfx.js';
 import { WORLD } from '../world/worldLight.js';
 import { honkFar, crashSound } from './audio.js';
+import { POLICE_MODELS, PoliceDraw, policeNearCap, policeNearDist } from './police.js';
 
 const PAINTS = ['#f2f2f0', '#c9ccd0', '#1d1f22', '#8c1d1d', '#1f3f7a', '#d8d2c0', '#5a6066', '#9a9ea3', '#2c5a3a', '#f2f2f0'].map((h) => new THREE.Color(h));
 
@@ -170,6 +171,14 @@ export class Traffic {
     this._bB = { x: 0, z: 0, hx: 0, hz: 1, vx: 0, vz: 0, len: 0, wid: 0, mass: 1, dx: 0, dz: 0, ivx: 0, ivz: 0, w: 0 };
     this.cops = new Array(16).fill(null);
     this.copsN = 0;
+    // police cars (police.js): the nearest few draw the TRELLIS.2 Polo / Hilux
+    this.police = new PoliceDraw(this.group, policeNearCap(), 'traffic-police');
+    this.pullJob = null; // the one police pull-over running (cop + car, both on the shoulder)
+    this.pullCd = 20; // s until the next pull-over may start
+    this.pullRate = 0.02; // chance per second a cop on a suitable road starts one
+    this.pullLog = null; // tests: set to [] to record pull-overs
+    this._px = px;
+    this._pz = pz;
 
     let total = 0;
     for (const type of VEHICLE_TYPES) {
@@ -303,6 +312,10 @@ export class Traffic {
     const laneIdx = Math.floor(this.rng() * nl);
     const lane = this.#laneOff(road, laneIdx);
     const body = BODY[kind] || [4.5, 1.8, 1500];
+    // police: half Polo sedans, half Hilux bakkies; about a third patrol with the light bar on
+    const pol = cop && this.rng() < 0.5 ? 0 : 1;
+    const pm = cop ? POLICE_MODELS[pol] : null;
+    const lights = cop && this.rng() < 0.35;
     return {
       type,
       edge,
@@ -317,8 +330,8 @@ export class Traffic {
       laneIdx,
       lane,
       laneTarget: lane,
-      len: body[0],
-      wid: body[1],
+      len: pm ? pm.L : body[0],
+      wid: pm ? pm.W : body[1],
       mass: body[2],
       stuck: F0,
       honkCd: F0,
@@ -370,7 +383,13 @@ export class Traffic {
       passT: F0,
       surprise: undefined,
       brakeCap: 8,
-      paint: hdPaint(kind, this.rng)
+      paint: hdPaint(kind, this.rng),
+      pol,
+      lights,
+      pull: 0, // police pull-over: 1 = moving onto the shoulder, 2 = stopped there, 3 = rejoining
+      pullT: F0,
+      inLaneStop: F0, // seconds stopped inside a lane (tests)
+      inLaneFree: F0 // ... of which not queued at a robot / behind stopped traffic (tests)
     };
   }
 
@@ -809,9 +828,16 @@ export class Traffic {
       }
     }
 
+    // police pull-over (police.js models): start one, or run this car's part
+    if (car.cop && !car.pull && !car.crash) this.#tryPull(car, road, remain, nl, dt);
+
     // ---- car / player ahead: follow with a time gap ------------------------
     const look = 12 + car.v * 2.2;
     let lead = this.#leader(car, look);
+    // the two cars of a pull-over never queue behind each other in a lane
+    // (the cop's own gap control below keeps it behind on the shoulder)
+    const J = this.pullJob;
+    if (car.pull && J && lead && (lead.who === J.cop || lead.who === J.car)) lead = null;
     car.brakeCap = 8;
     // the player stopped in the road ahead of us
     const P = this.player;
@@ -847,6 +873,15 @@ export class Traffic {
       if (desired < 0) desired = 0;
     }
 
+    if (car.pull) desired = this.#pullTick(car, road, desired, dt, lead);
+    // a cop caught in a jam that is not clearing (wreck / gridlock, not a
+    // robot) and well away from the player leaves the map and comes back
+    // elsewhere, so police vans never stand for minutes in a live lane
+    if (car.cop && !car.pull && car.stuck > 12 && car.v < 0.5 && car.why !== 'sig' && hyp(car.px - this._px, car.pz - this._pz) > 160) {
+      this.#relocate(car, this._px, this._pz);
+      return;
+    }
+
     // stuck behind something slow: hoot, then overtake when there's a lane
     const slowAhead = lead && lead.gap < 18 && lead.v < Math.max(3, road.speed * car.aggr * 0.5);
     if (slowAhead) car.stuck += dt;
@@ -860,7 +895,7 @@ export class Traffic {
     }
     // lane changes
     if (car.laneChangeCd > 0) car.laneChangeCd -= dt;
-    else if (nl > 1 && car.stopT <= 0 && Math.abs(car.lane - car.laneTarget) < 0.2) {
+    else if (nl > 1 && car.stopT <= 0 && !car.pull && Math.abs(car.lane - car.laneTarget) < 0.2) {
       let want = car.laneIdx;
       if (car.next && car.turn !== 0 && remain < 90) want = car.turn < 0 ? 0 : nl - 1; // turn lanes
       else if (slowAhead && car.stuck > car.patience * 0.6) want = car.laneIdx + 1 < nl ? car.laneIdx + 1 : car.laneIdx - 1; // overtake
@@ -877,7 +912,7 @@ export class Traffic {
         } else car.laneChangeCd = 0.6;
       }
     }
-    if (car.hooted > 0) {
+    if (car.hooted > 0 && !car.pull) {
       car.hooted -= dt;
       const atRed = this.props && this.props.signalAhead(car.px, car.pz, car.hx, car.hz, 30)?.state === 0;
       if (!atRed) {
@@ -926,10 +961,176 @@ export class Traffic {
     // ease across lanes (~2.5 s per lane, quicker for taxis)
     const ld = car.laneTarget - car.lane;
     if (Math.abs(ld) > 0.01) {
-      const rate = (car.taxi || car.pass === 2 ? 2.0 : 1.3) * dt;
+      const rate = (car.taxi || car.pass === 2 || car.pull ? 2.0 : 1.3) * dt;
       car.lane += Math.max(-rate, Math.min(rate, ld));
       if (Math.abs(car.laneTarget - car.lane) < 0.05 && car.blink !== 2 && !(car.next && car.turn !== 0)) car.blink = 0;
     }
+  }
+
+  // Squared distance of the n-th nearest cop inside the police draw range.
+  #policeCut2(px, pz) {
+    const n = Math.min(8, policeNearCap());
+    const r2 = policeNearDist() ** 2;
+    const near = this._polNear || (this._polNear = new Float64Array(8));
+    near.fill(Infinity);
+    for (let i = 0; i < this.copsN; i++) {
+      const c = this.cops[i];
+      const d2 = (c.px - px) * (c.px - px) + (c.pz - pz) * (c.pz - pz);
+      if (d2 > r2) continue;
+      // insertion into the sorted list of the n nearest
+      let k = n - 1;
+      if (d2 >= near[k]) continue;
+      while (k > 0 && near[k - 1] > d2) {
+        near[k] = near[k - 1];
+        k--;
+      }
+      near[k] = d2;
+    }
+    let cut = -1;
+    for (let k = 0; k < n; k++) if (near[k] < Infinity) cut = near[k];
+    // + a margin: these are last frame's positions, the cars move before they are drawn
+    return cut < 0 ? -1 : (Math.sqrt(cut) + 2.5) ** 2;
+  }
+
+  // Tests: how long cops / pulled-over cars sit stopped INSIDE a lane.
+  #stopWatch(dt) {
+    const st = this.stopStats || (this.stopStats = { cop: 0, copFree: 0, pull: 0, samples: 0 });
+    st.samples++;
+    for (let i = 0; i < this.copsN; i++) this.#stopCheck(this.cops[i], dt, st);
+    const J = this.pullJob;
+    if (J && !J.car.cop) this.#stopCheck(J.car, dt, st);
+  }
+
+  #stopCheck(car, dt, st) {
+    if (!car.edge || car.crash) return;
+    // where the BODY is (not its lane point): sideways offset from the road centre line
+    const lat = (car.bx - car.cx0) * car.hz - (car.bz - car.cz0) * car.hx;
+    const inLane = Math.abs(lat - this.#laneOff(car.edge.road, car.laneIdx)) < 1.2;
+    const stopped = car.v < 0.3 && inLane;
+    // queues at robots and behind stopped traffic are normal; anything else is a block
+    const w = car.why;
+    const queued = w === 'sig' || w === 'gw' || w === 'player' || w === 'player-hz' || w.startsWith('lead');
+    car.inLaneStop = stopped ? car.inLaneStop + dt : 0;
+    car.inLaneFree = stopped ? car.inLaneFree + (queued ? 0 : dt) : 0;
+    if (car.cop) st.cop = Math.max(st.cop, car.inLaneStop);
+    if (car.cop) st.copFree = Math.max(st.copFree, car.inLaneFree);
+    if (car.pull) st.pull = Math.max(st.pull, car.inLaneStop);
+    if (car.pull && this.pullJob && this.pullJob.log) this.pullJob.log.maxInLane = Math.max(this.pullJob.log.maxInLane, car.inLaneStop);
+  }
+
+  // ---- police pull-over ------------------------------------------------------
+  // Cosmetic only (no chase, nothing for the player to do). Rules (owner,
+  // 30 Nov 2026): a cop never stops in a live lane; when it pulls a car over
+  // BOTH move fully off the carriageway onto the left shoulder / kerb (SA
+  // keeps left) before stopping, traffic keeps flowing past, and only one
+  // pull-over runs at a time. Cops obey robots like everyone else.
+  #shoulderOff(road) {
+    const edge = Math.max(this.#laneOff(road, 0) + (road.laneW || 3.2) * 0.5, (road.width || 7) * 0.5);
+    return edge + 1.05; // car centre 1 m past the road edge: the whole car is off the lane
+  }
+
+  #tryPull(cop, road, remain, nl, dt) {
+    if (this.pullJob || this.pullCd > 0 || this.rng() > dt * this.pullRate) return;
+    // a plain stretch: not a motorway / bridge / kerbside-parking street, no junction or robot soon
+    if (road.rank < 3 || road.rank > 8 || road.parking || road.prof || remain < 120 || cop.v < 5 || cop.laneIdx !== 0) return;
+    if (this.props && this.props.signalAhead(cop.px, cop.pz, cop.hx, cop.hz, 120)) return;
+    const lead = this.#leader(cop, 45);
+    const o = lead && lead.who;
+    if (!o || typeof o !== 'object' || o.cop || o.taxi || o.crash || o.pull || o.pass || o.stopT > 0) return;
+    if (o.edge !== cop.edge || o.dir !== cop.dir || o.laneIdx !== 0 || lead.gap < 12 || lead.gap > 40) return;
+    // not right beside the player
+    const P = this.player;
+    if (P && this.playerActive && hyp(P.x - o.px, P.z - o.pz) < 25) return;
+    const off = this.#shoulderOff(road);
+    this.pullJob = { cop, car: o, road, off, t: 0, log: null, copDone: false, carDone: false };
+    cop.pull = o.pull = 1;
+    cop.pullT = o.pullT = 0;
+    cop.lights = true;
+    if (this.pullLog) this.pullJob.log = this.pullLog[this.pullLog.push({ cop: cop.id, car: o.id, road: road.name || road.id || '', off, t0: this.time || 0, onShoulder: null, maxInLane: 0, done: null }) - 1];
+  }
+
+  #endPull(J) {
+    if (J.log) J.log.done = this.time || 0;
+    for (const c of [J.cop, J.car]) {
+      if (c.pull) {
+        c.pull = 0;
+        if (c.edge && c.edge.road) c.laneTarget = this.#laneOff(c.edge.road, c.laneIdx);
+        if (c.blink === 2) c.blink = 0;
+      }
+    }
+    this.pullJob = null;
+    this.pullCd = 60 + this.rng() * 60;
+  }
+
+  // This car's part of the pull-over; returns the capped target speed.
+  #pullTick(car, road, desired, dt, lead) {
+    const J = this.pullJob;
+    // job gone, the other car was respawned / crashed, or we left the road: back to normal
+    if (!J || (car !== J.cop && car !== J.car) || (J.cop.pull === 0 && !J.copDone) || (J.car.pull === 0 && !J.carDone) || J.cop.crash || J.car.crash || car.edge.road !== J.road) {
+      if (J && (car === J.cop || car === J.car)) this.#endPull(J);
+      else {
+        car.pull = 0;
+        car.laneTarget = this.#laneOff(road, car.laneIdx);
+      }
+      return desired;
+    }
+    const isCop = car === J.cop;
+    if (isCop) car.lights = true;
+    car.pullT += dt;
+    const onShoulder = Math.abs(car.lane - J.off) < 0.15;
+    if (car.pull === 1) {
+      car.laneIdx = 0;
+      car.laneTarget = J.off;
+      car.blink = isCop ? 0 : -1;
+      // keep rolling while crossing to the shoulder: never stop inside the lane
+      // (unless something has stopped right ahead: then the normal follow rules win)
+      desired = Math.min(desired, 8);
+      if (!lead || lead.gap > 7) desired = Math.max(desired, isCop ? 3 : 4);
+      if (onShoulder) {
+        car.pull = 2;
+        car.pullT = 0;
+        if (J.log && !isCop) J.log.onShoulder = this.time || 0;
+      }
+    }
+    if (car.pull === 2) {
+      car.blink = isCop ? 0 : 2;
+      if (isCop) {
+        // stop a few metres behind the other car, both on the shoulder
+        const o = J.car;
+        const along = (o.px - car.px) * car.hx + (o.pz - car.pz) * car.hz;
+        const room = along - (o.len + car.len) * 0.5 - 4;
+        desired = o.pull === 2 ? Math.min(desired, room <= 0.3 ? 0 : Math.sqrt(2 * 3.0 * room)) : Math.min(desired, 6);
+      } else desired = 0;
+      const wait = isCop ? 26 : 22;
+      if (car.pullT > wait) {
+        car.pull = 3;
+        car.pullT = 0;
+      }
+    }
+    if (car.pull === 3) {
+      // rejoin the kerb lane when it is clear; until then wait on the shoulder
+      const lane0 = this.#laneOff(road, 0);
+      if (Math.abs(car.laneTarget - J.off) < 0.01) {
+        if (car.v < 0.5 && !this.#laneClear(car, lane0)) return 0;
+        car.laneTarget = lane0;
+        car.blink = 1;
+      }
+      desired = Math.min(desired, 9);
+      if (Math.abs(car.lane - lane0) < 0.25) {
+        car.pull = 0;
+        car.blink = 0;
+        if (isCop) {
+          car.lights = this.rng() < 0.35;
+          J.copDone = true;
+        } else J.carDone = true;
+        if (J.copDone && J.carDone) {
+          if (J.log) J.log.done = this.time || 0;
+          this.pullJob = null;
+          this.pullCd = 60 + this.rng() * 60;
+        }
+      }
+    }
+    return desired;
   }
 
   // Crashed car: slides free of the road, spins, comes to rest with hazards.
@@ -1202,6 +1403,9 @@ export class Traffic {
     updateCarLamps();
     let pn = 0; // number plates drawn
     this.time = (this.time || 0) + dt;
+    this.pullCd -= dt;
+    this._px = px;
+    this._pz = pz;
     const blinkOn = this.time % 0.8 < 0.42;
     if (!this.ids) {
       this.ids = true;
@@ -1217,8 +1421,13 @@ export class Traffic {
       }
     }
     this.#collisions(dt);
+    if (this.pullLog) this.#stopWatch(dt);
 
     let li = 0;
+    // police: the nearest few cops draw the full Polo / Hilux model
+    const pol = this.police;
+    pol.begin(dt);
+    const polCut2 = pol.ready ? this.#policeCut2(px, pz) : -1;
     let bi = 0;
     // budget phones: full HD model for the nearest few cars only
     const hdCut2 = hdNearCut2(this.buckets, px, pz, GFX.caps.hdCars);
@@ -1361,7 +1570,9 @@ export class Traffic {
           for (let pi = 0; pi < hd.always.length; pi++) hd.always[pi].setMatrixAt(i, this.matrix);
           if (hide) continue;
           const nd2 = (cx - px) * (cx - px) + (cz - pz) * (cz - pz);
-          if (nd2 < hd.near2 && nd2 <= hdCut2) {
+          if (car.cop && nd2 <= polCut2 && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37)) {
+            car.wx = NaN; // wheels are part of the model (static)
+          } else if (nd2 < hd.near2 && nd2 <= hdCut2) {
             hd.hi.setMatrixAt(hd.ni, this.matrix);
             hd.hi.setColorAt(hd.ni, car.paint);
             this.#wheels(b, hd.wi++, car, cx, cz);
@@ -1433,6 +1644,7 @@ export class Traffic {
         }
       }
     }
+    pol.end(WORLD.night.value);
     this.plates.count = pn;
     this.plates.visible = pn > 0;
     if (pn) {

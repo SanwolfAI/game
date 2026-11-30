@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { GFX } from '../core/gfx.js';
 import { trafficCarModel } from '../game/carModels.js';
+import { PoliceDraw } from '../game/police.js';
 
 // Hospital, clinic, police and fire-station grounds (src/data/durban-grounds.json,
 // built by scripts/build-grounds.py from the real OSM site outlines).
@@ -440,14 +441,23 @@ export class Grounds {
       };
       const hi = model.parts.map((part) => mk(part.geometry, part.material, !!part.paint));
       const lo = model.lod ? [mk(model.lod.geometry, model.lod.material, true)] : null;
-      this.parkedSets.push({ list, mats, hi, lo, paints: list.map((c) => (c.paint == null ? 0xf2f2f2 : c.paint)) });
+      this.parkedSets.push({ list, mats, hi, lo, paints: list.map((c) => (c.paint == null ? 0xf2f2f2 : c.paint)), police: type === 'saps' });
     }
+    // police stations: the nearest parked vans draw the Polo / Hilux police models
+    // (police.js), alternating, lights off; at most 2 (budget phones) / 4 at once
+    if (this.parkedSets.some((S) => S.police)) this.policeDraw = new PoliceDraw(this.group, GFX.caps.budget || GFX.powervr ? 2 : 4, 'grounds-police');
     this.parkedAt = { x: 1e9, z: 1e9 };
   }
 
   // repack parked cars around the camera: full detail within NEAR, LOD to FAR
   #packParked(x, z) {
     if (!this.parkedSets || !this.parkedSets.length) return;
+    const PD = this.policeDraw;
+    // the police models finished loading: repack once so they replace the vans
+    if (PD && PD.ready && !this.policeSeen) {
+      this.policeSeen = true;
+      this.parkedAt.x = 1e9;
+    }
     if (Math.abs(x - this.parkedAt.x) + Math.abs(z - this.parkedAt.z) < 20) return;
     this.parkedAt.x = x;
     this.parkedAt.z = z;
@@ -455,13 +465,18 @@ export class Grounds {
     const near2 = (budget ? 90 : 160) ** 2;
     const far2 = (budget ? 450 : 900) ** 2;
     const col = this._pc || (this._pc = new THREE.Color());
+    if (PD) PD.begin(0);
     for (const S of this.parkedSets) {
       let nh = 0;
       let nl = 0;
-      for (let i = 0; i < S.list.length; i++) {
+      // police: nearest first, so the model slots go to the vans you can see best
+      const order = S.police && PD && PD.ready ? this.#byDistance(S, x, z) : null;
+      for (let j = 0; j < S.list.length; j++) {
+        const i = order ? order[j] : j;
         const c = S.list[i];
         const d2 = (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z);
         if (d2 > far2) continue;
+        if (order && d2 < near2 && PD.push(i % 2, S.mats[i], false)) continue;
         if (d2 < near2 || !S.lo) {
           for (const m of S.hi) {
             m.setMatrixAt(nh, S.mats[i]);
@@ -486,6 +501,13 @@ export class Grounds {
         if (S.lo[0].instanceColor) S.lo[0].instanceColor.needsUpdate = true;
       }
     }
+    if (PD) PD.end(0);
+  }
+
+  #byDistance(S, x, z) {
+    const idx = S.list.map((_, i) => i);
+    const d = S.list.map((c) => (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z));
+    return idx.sort((a, b) => d[a] - d[b]);
   }
 
   #buildFlags() {
