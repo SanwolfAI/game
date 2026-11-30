@@ -306,12 +306,19 @@
       #menu .m-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; font-size: 14px; color: #fff; }
       #menu .m-row button { display: inline-block; width: 48px; min-height: 44px; margin: 0; padding: 8px 0; font-size: 20px; }
       #menu .m-row b { min-width: 44px; text-align: center; }
+      #menu .m-row select { min-height: 44px; padding: 6px 8px; font-size: 14px; font-weight: 700; border-radius: 10px; border: 0; color: #fff; background: #24313d; }
       #t-signals { position: absolute; left: 10px; top: 150px; display: flex; gap: 5px; pointer-events: none; }
       #touch #t-signals .tbtn { position: relative; width: 40px; height: 40px; border-radius: 10px; font-size: 15px; }
       #touch #t-signals #t-lights { width: 50px; font-size: 10px; }
       #touch #t-signals .tbtn.on { background: rgba(255, 160, 32, 0.55); border-color: #ffb347; }
-      #touch #t-lights.on { background: rgba(120, 190, 255, 0.4); border-color: #9fd0ff; }
-      #touch #t-lights.high { background: rgba(80, 150, 255, 0.7); }
+      /* lights: green = dim (dipped), blue = bright (high beam), grey + slash = off */
+      #touch #t-signals #t-lights.on { background: rgba(40, 170, 80, 0.5); border-color: #6fe08f; color: #d8ffe2; }
+      #touch #t-signals #t-lights.high { background: rgba(40, 110, 255, 0.7); border-color: #8fb8ff; color: #e6efff; }
+      #speed-lamp { width: 22px; height: 22px; align-self: center; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: none; }
+      #speed-lamp[data-mode="on"] { display: block; color: #3ee06d; filter: drop-shadow(0 0 4px rgba(62, 224, 109, 0.8)); }
+      #speed-lamp .tl-hi, #speed-lamp[data-mode="high"] .tl-lo { display: none; }
+      #speed-lamp[data-mode="high"] .tl-hi { display: inline; }
+      #speed-lamp[data-mode="high"] { display: block; color: #4d8dff; filter: drop-shadow(0 0 4px rgba(77, 141, 255, 0.9)); }
       #t-lights-mode { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--accent); }
       #t-haz { color: #ff6b57; }
       /* ---- Steering wheel (SVG, rotates with the finger) ---- */
@@ -593,7 +600,6 @@
       #touch #t-lights.high .ico.hi { display: block; }
       #touch #t-lights-mode { position: absolute; right: 2px; bottom: 1px; line-height: 0; }
       #touch #t-lights-mode .ico { width: 12px; height: 12px; stroke-width: 2.6; color: var(--accent); filter: none; display: none; }
-      #touch #t-lights[data-mode="auto"] .m-auto { display: block; }
       #touch #t-lights[data-mode="off"] .m-off { display: block; position: absolute; right: 9px; bottom: 7px; width: 26px; height: 26px; color: #ff8a6b; stroke-width: 2.2; }
       #touch #t-lights[data-mode="off"] .ico.lo { opacity: 0.55; }
       #touch #t-mute .off-snd, #touch #t-mute.muted .on-snd { display: none; }
@@ -741,6 +747,7 @@
       <div id="speedo" class="panel">
         <div id="speed-row">
           <div id="speed-val">0</div>
+          <svg id="speed-lamp" class="ico" data-mode="on" aria-hidden="true"><use class="tl-lo" href="#i-low"/><use class="tl-hi" href="#i-high"/></svg>
           <div id="speed-unit">KM/H</div>
           <div id="speed-gear">D</div>
         </div>
@@ -807,7 +814,6 @@
           <div class="tbtn small" id="t-cycle" data-action="cycle" data-press="true" aria-label="Change car"><svg class="ico"><use href="#i-car"/></svg></div>
           <div class="tbtn small" id="t-interact" data-action="interact" data-press="true" aria-label="Get in or out"><svg class="ico"><use href="#i-door"/></svg></div>
           <div class="tbtn small none" id="t-doors" data-action="doors" data-press="true" aria-label="Open or close the doors"><svg class="ico"><use href="#i-cardoor"/></svg></div>
-          <div class="tbtn small" id="t-lights" data-action="lights" data-press="true" aria-label="Headlights" data-mode="auto"><svg class="ico lo"><use href="#i-low"/></svg><svg class="ico hi"><use href="#i-high"/></svg><span id="t-lights-mode"><svg class="ico m-auto"><use href="#i-auto"/></svg><svg class="ico m-off"><use href="#i-slash"/></svg></span></div>
           <div class="tbtn small" id="t-hand" data-action="handbrake" aria-label="Handbrake / drift"><svg class="ico"><use href="#i-hbrake"/></svg></div>
           <div class="tbtn small" id="t-mute" data-action="mute" data-press="true" aria-label="Sound on or off"><svg class="ico on-snd"><use href="#i-vol"/></svg><svg class="ico off-snd"><use href="#i-mute"/></svg></div>
           <div class="tbtn small" id="t-pause" aria-label="Settings"><svg class="ico"><use href="#i-settings"/></svg></div>
@@ -823,6 +829,7 @@
         <div class="tbtn sig" id="t-ind-l" data-action="indLeft" data-press="true" aria-label="Left indicator"><svg class="ico"><use href="#i-left"/></svg></div>
         <div class="tbtn sig" id="t-haz" data-action="hazard" data-press="true" aria-label="Hazards"><svg class="ico"><use href="#i-hazard"/></svg></div>
         <div class="tbtn sig" id="t-ind-r" data-action="indRight" data-press="true" aria-label="Right indicator"><svg class="ico"><use href="#i-right"/></svg></div>
+        <div class="tbtn sig" id="t-lights" data-action="lights" data-press="true" aria-label="Headlights: off, dim, bright" data-mode="on"><svg class="ico lo"><use href="#i-low"/></svg><svg class="ico hi"><use href="#i-high"/></svg><span id="t-lights-mode"><svg class="ico m-off"><use href="#i-slash"/></svg></span></div>
       </div>
     </div>
 
@@ -833,6 +840,14 @@
         <button id="m-resume" type="button">Resume</button>
         <div class="m-row">Steering sensitivity
           <button id="m-sdn" type="button">−</button><b id="m-sval">1.0×</b><button id="m-sup" type="button">+</button>
+        </div>
+        <div class="m-row">Time of day
+          <select id="m-tod" aria-label="Time of day">
+            <option value="auto">Auto (day/night)</option>
+            <option value="day">Always day</option>
+            <option value="sunset">Sunset</option>
+            <option value="night">Night</option>
+          </select>
         </div>
         <button id="m-seat" type="button" style="display:none">Seat position</button>
         <button id="m-new" type="button">New game (back to the CBD)</button>

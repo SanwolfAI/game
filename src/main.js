@@ -10,6 +10,7 @@ import { RoadNetwork } from './world/roads.js';
 import { City } from './world/city.js';
 import { Buildings } from './world/buildings.js';
 import { Props } from './world/props.js';
+import { RoadStuds } from './world/roadStuds.js';
 import { DirSigns } from './world/dirSigns.js';
 import { WORLD } from './world/worldLight.js';
 import { buildLandmarks, MABHIDA } from './world/landmarks.js';
@@ -36,7 +37,7 @@ import { PublicPlaces } from './world/publicPlaces.js';
 import { MallInteriors } from './world/mallInteriors.js';
 import { Router } from './game/router.js';
 import { BigMap } from './ui/bigmap.js';
-import { buildCockpit, updateCockpit, DRIVER_X } from './game/cockpit.js';
+import { buildCockpit, updateCockpit, DRIVER_X, setCabinDaylight } from './game/cockpit.js';
 import { seatFor, setSeat, resetSeat, SEAT_FOV } from './game/seat.js';
 import { SeatPanel } from './ui/seatPanel.js';
 import { loadSave, writeSave, clearSave } from './game/save.js';
@@ -380,6 +381,8 @@ void main(){
   scene.add(cityGroup);
   if (buildings) scene.add(buildings.group);
   scene.add(props.group);
+  const studs = new RoadStuds(roads); // cat's eyes, lit by the player's headlights
+  scene.add(studs.mesh);
   scene.add(tufts.group);
   const dirSigns = new DirSigns({ roads, features: featData?.features });
   scene.add(dirSigns.group);
@@ -443,7 +446,7 @@ void main(){
   if (saved) {
     if (saved.car && saved.car !== vehicle.typeId && VEHICLE_TYPES.some((t) => t.id === saved.car)) vehicle.setType(saved.car);
     vehicle.restore(saved.x, saved.z, saved.yaw || 0);
-    if (saved.lights) vehicle.lightMode = saved.lights;
+    if (saved.lights) vehicle.lightMode = saved.lights === 'auto' ? 'on' : saved.lights; // 'auto' left the cycle 1 Dec 2026
   }
 
   const [vx, vz] = vehicle.forward;
@@ -806,6 +809,9 @@ void main(){
     sigEls.lights.classList.toggle('high', vehicle.lightMode === 'high');
     // icons, no words (index.html shows the low/high beam, auto and off marks)
     sigEls.lights.dataset.mode = vehicle.lightMode;
+    // dash telltale by the speed: green = dipped, blue = high beam
+    const tt = document.getElementById('speed-lamp');
+    if (tt) tt.dataset.mode = vehicle.lightMode;
   }
 
   const riding = () => !!(ride && ride.active);
@@ -1054,7 +1060,16 @@ void main(){
     // every car has its own cabin now (cockpit.js / cabins.js): the outside
     // model is hidden in the driver view (no see-through glass pass either)
     if (vehicle.mesh) vehicle.mesh.visible = !cockpit.visible;
-    if (cockpit.visible) updateCockpit(cockpit, vehicle.steer || 0, vehicle, cockpitCtx(dt));
+    {
+      // own headlamp glows only when the camera is in front of the car
+      const fx = Math.sin(vehicle.yaw);
+      const fz = Math.cos(vehicle.yaw);
+      vehicle.lights.seenFromFront = !cockpit.visible && (camera.position.x - vehicle.x) * fx + (camera.position.z - vehicle.z) * fz > 2.4;
+    }
+    if (cockpit.visible) {
+      updateCockpit(cockpit, vehicle.steer || 0, vehicle, cockpitCtx(dt));
+      setCabinDaylight(hemi.color, sun.color, sunDir, WORLD.day.value, weather.cur.cloud);
+    }
     setNear(inCar ? mode.near : 1.0);
     if (inCar) {
       // Rigidly mounted in the car (follows pitch and roll). Taller vans
@@ -1319,6 +1334,16 @@ void main(){
       } catch {}
     };
     applySens(sens);
+    // Time of day (owner, 1 Dec 2026): Auto runs 1 h 30 min day + 1 h 30 min
+    // night; the others hold the sky at one time
+    const tod = document.getElementById('m-tod');
+    if (tod) {
+      tod.value = gameClock.mode;
+      tod.addEventListener('change', () => {
+        tod.value = gameClock.setMode(tod.value);
+        gameClock.save();
+      });
+    }
     document.getElementById('m-sdn')?.addEventListener('click', () => applySens(sens - 0.1));
     document.getElementById('m-sup')?.addEventListener('click', () => applySens(sens + 0.1));
     document.getElementById('m-safe')?.addEventListener('click', () => {
@@ -1677,7 +1702,7 @@ void main(){
     if (input.takePressed('lights')) {
       unlockAudio();
       const m = vehicle.cycleLights();
-      hud.toast({ auto: 'Lights: auto', on: 'Headlights on', high: 'High beam', off: 'Lights off' }[m], 1.1);
+      hud.toast({ on: 'Dim lights (dipped)', high: 'Bright lights (high beam)', off: 'Lights off' }[m], 1.2);
     }
     for (const [act, which] of [['indLeft', 'left'], ['indRight', 'right'], ['hazard', 'hazard']]) {
       if (input.takePressed(act)) {
@@ -1784,6 +1809,7 @@ void main(){
     if (publicPlaces) publicPlaces.update(camera.position.x, camera.position.z);
     if (mallInteriors) mallInteriors.update(camera.position.x, camera.position.z, player.x, player.z);
     props.update(camera.position.x, camera.position.z, dt, 1);
+    studs.update(dt, ent.x, ent.z);
     tufts.update(camera.position.x, camera.position.z);
     dirSigns.update(camera.position.x, camera.position.z);
     water.update(dt);

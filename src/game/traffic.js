@@ -14,17 +14,24 @@ const PAINTS = ['#f2f2f0', '#c9ccd0', '#1d1f22', '#8c1d1d', '#1f3f7a', '#d8d2c0'
 
 // Head/tail lamp glow quads for every traffic car (one instanced draw call).
 function lampGeometry() {
+  // Per car: a bright core + a wide soft halo for each lamp, so headlights
+  // read as glowing points from far down the road at night and tail lights
+  // as red ones (owner, 1 Dec 2026: "I can't see oncoming cars"). Still one
+  // instanced additive draw for all traffic. [x, y, z, r, g, b, facing, size]
   const quads = [
-    [0.55, 0.62, 2.25, 1, 0.95, 0.8, 1],
-    [-0.55, 0.62, 2.25, 1, 0.95, 0.8, 1],
-    [0.6, 0.78, -2.25, 1, 0.12, 0.06, -1],
-    [-0.6, 0.78, -2.25, 1, 0.12, 0.06, -1]
+    [0.55, 0.62, 2.25, 1, 0.97, 0.88, 1, 0.3],
+    [-0.55, 0.62, 2.25, 1, 0.97, 0.88, 1, 0.3],
+    [0.55, 0.62, 2.27, 0.55, 0.5, 0.4, 1, 1.15],
+    [-0.55, 0.62, 2.27, 0.55, 0.5, 0.4, 1, 1.15],
+    [0.6, 0.78, -2.25, 1, 0.12, 0.06, -1, 0.32],
+    [-0.6, 0.78, -2.25, 1, 0.12, 0.06, -1, 0.32],
+    [0.6, 0.78, -2.27, 0.6, 0.05, 0.02, -1, 0.75],
+    [-0.6, 0.78, -2.27, 0.6, 0.05, 0.02, -1, 0.75]
   ];
   const pos = [];
   const col = [];
   const uv = [];
-  const s = 0.45;
-  for (const [x, y, z, r, g, b, f] of quads) {
+  for (const [x, y, z, r, g, b, f, s] of quads) {
     const v = [
       [x - s, y - s * 0.6],
       [x + s, y - s * 0.6],

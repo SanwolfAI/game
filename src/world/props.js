@@ -84,6 +84,27 @@ function pointInRing(x, z, p) {
   return inside;
 }
 
+// Street-lamp light pool on the road: a broad warm disc with a soft edge
+// (the old glow sprite was a tiny hot dot, so streets stayed dark between
+// lamps). One instanced additive quad per lamp, no real lights.
+let lampPoolTex = null;
+function lampPoolTexture() {
+  if (lampPoolTex) return lampPoolTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,0.95)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.7)');
+  grd.addColorStop(0.7, 'rgba(255,255,255,0.25)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  lampPoolTex = new THREE.CanvasTexture(c);
+  lampPoolTex.colorSpace = THREE.SRGBColorSpace;
+  return lampPoolTex;
+}
+
 export class Props {
   constructor({ roads, hf, buildings, areas, features, coastXZ }) {
     this.roads = roads;
@@ -160,7 +181,7 @@ export class Props {
     gGeo.setDrawRange(0, 0);
     this.glow = new THREE.Points(
       gGeo,
-      new THREE.PointsMaterial({ map: glowTexture(), size: 5.5, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })
+      new THREE.PointsMaterial({ map: glowTexture(), size: 7.5, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false })
     );
     this.glow.frustumCulled = false;
     this.glow.renderOrder = 6;
@@ -170,7 +191,7 @@ export class Props {
     poolGeo.rotateX(-Math.PI / 2);
     this.pools = new THREE.InstancedMesh(
       poolGeo,
-      new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffc98a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
+      new THREE.MeshBasicMaterial({ map: lampPoolTexture(), color: 0xffc27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }),
       900
     );
     this.pools.frustumCulled = false;
@@ -422,7 +443,7 @@ export class Props {
               add(dbl ? 'lamp2' : 'lamp', x, y, z, yaw, 1, 1);
               const arm = 2.25;
               glow.push(x + nx * arm, y + 7.75, z + nz * arm, 1.0, 0.78, 0.48);
-              pools.push(x + nx * arm, s.ys[k] + 0.06, z + nz * arm, 15);
+              pools.push(x + nx * arm, s.ys[k] + 0.06, z + nz * arm, 19);
               if (dbl) {
                 glow.push(x - nx * arm, y + 7.75, z - nz * arm, 1.0, 0.78, 0.48);
               }
@@ -895,6 +916,6 @@ export class Props {
     this.glow.material.opacity = Math.min(1, n * 1.3);
     this.rGlow.material.size = lampsOn ? 2.2 : 1.3;
     this.pools.visible = lampsOn;
-    this.pools.material.opacity = 0.55 * Math.min(1, n * 1.3);
+    this.pools.material.opacity = 0.85 * Math.min(1, n * 1.3); // brighter warm pools (owner, 1 Dec 2026)
   }
 }

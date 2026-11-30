@@ -2,7 +2,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { clamp } from '../core/utils.js';
 import { buildVehicleMesh, vehicleType, VEHICLE_TYPES } from './models.js';
 import { playerCarModel, animateWheels } from './carModels.js';
-import { CarLights } from './carLights.js';
+import { CarLights, BEAM } from './carLights.js';
 import { WORLD } from '../world/worldLight.js';
 import { physicsFor, longStep, yawFor, STEER_RESPONSE } from './carPhysics.js';
 
@@ -49,7 +49,7 @@ export class Vehicle {
     this.group.name = 'player-vehicle';
     this.mesh = null;
     this.delta = 0;
-    this.lightMode = 'auto'; // auto -> on -> high -> off
+    this.lightMode = 'on'; // off -> on (dipped / dim) -> high (bright); dipped by default
     this.indicator = null; // 'left' | 'right' | 'hazard' | null
     this.blinkT = 0;
     this.blinkOn = false;
@@ -268,6 +268,11 @@ export class Vehicle {
       left: bl && (this.indicator === 'left' || this.indicator === 'hazard'),
       right: bl && (this.indicator === 'right' || this.indicator === 'hazard')
     });
+    BEAM.x = this.x;
+    BEAM.y = this.y || 0;
+    BEAM.z = this.z;
+    BEAM.fx = Math.sin(this.yaw);
+    BEAM.fz = Math.cos(this.yaw);
   }
 
   #resolveCollisions() {
@@ -338,8 +343,9 @@ export class Vehicle {
   }
 
   cycleLights() {
-    const order = ['auto', 'on', 'high', 'off'];
-    this.lightMode = order[(order.indexOf(this.lightMode) + 1) % order.length];
+    // Off -> Dim (dipped) -> Bright (high beam) -> Off (owner, 1 Dec 2026)
+    const order = ['off', 'on', 'high'];
+    this.lightMode = order[(Math.max(0, order.indexOf(this.lightMode)) + 1) % order.length];
     return this.lightMode;
   }
 
