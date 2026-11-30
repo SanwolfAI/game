@@ -1,0 +1,13 @@
+Police VW Polo sedan (police-polo.glb) and police Toyota Hilux single cab with
+canopy (police-hilux.glb).
+
+Police Polo and Hilux models generated with Microsoft TRELLIS.2 (MIT licence).
+Tool: Microsoft TRELLIS.2, https://github.com/microsoft/TRELLIS.2
+Licence of the tool: MIT, https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE
+Input: the game owner's own reference renders (30 Nov 2026).
+
+Processed for IZK: simplified (meshoptimizer), new UV atlas (xatlas) and the
+colour re-baked from the generated model; garbled generated lettering / badges
+painted over with clean "POLICE" text, a blue band with yellow edges and a plain
+gold star badge (not the official SAPS emblem); textures 1024 / 512 webp;
+meshopt-compressed and quantized.
