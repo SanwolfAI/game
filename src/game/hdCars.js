@@ -615,6 +615,7 @@ export function hdPlayerModel(id, paintHex) {
   const lamps = { head: new THREE.Box3(new THREE.Vector3(-spec.W / 2 + 0.2, 0.6, h - 0.1), new THREE.Vector3(spec.W / 2 - 0.2, spec.kind === 'hatch' || spec.kind === 'sedan' ? 0.75 : 0.95, h)), tail: new THREE.Box3(new THREE.Vector3(-spec.W / 2 + 0.2, 0.7, -h), new THREE.Vector3(spec.W / 2 - 0.2, spec.kind === 'hatch' || spec.kind === 'sedan' ? 0.95 : 1.1, -h + 0.1)) };
   root.userData.size = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   root.userData.lamps = lamps;
+  root.userData.paint = c.getHex(); // the driver-view bonnet (cockpit.js)
   return root;
 }
 

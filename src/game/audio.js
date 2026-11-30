@@ -1,4 +1,5 @@
 import { createE30Engine, E30_IDLE, E30_REDLINE } from './engineE30.js';
+import { GEAR_TOP } from './drive.js';
 
 let ctx = null;
 // One output node for every sound, so Settings can set the volume (28 Nov
@@ -158,7 +159,7 @@ export function toggleMute() {
   return muted;
 }
 
-const GEAR_TOP = [0, 22, 45, 72, 105, 145, 999]; // km/h per gear
+// km/h per gear: shared with the dashboard gear digit (drive.js)
 
 // kmh: player speed, throttle 0..1, running: engine on (in a vehicle),
 // cars: [{d, v}] nearest traffic (distance m, speed m/s), at most 3,

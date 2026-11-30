@@ -676,6 +676,13 @@ void main(){
   const RIDE_CAM = { name: 'Taxi ride', dist: 8, height: 3.2, ahead: 7, look: 1.6 }; // a passenger: close behind the taxi
   const cockpit = buildCockpit();
   vehicle.group.add(cockpit);
+  // what the cabin's live gauges and the Polo's map screen read
+  const cockpitInfo = { dt: 0, now: 0, roads, gps, clock: '' };
+  const cockpitCtx = (dt) => {
+    cockpitInfo.dt = dt;
+    cockpitInfo.now = performance.now();
+    return cockpitInfo;
+  };
   // Horn in the 3D steering wheel too: a short tap on the wheel's centre pad
   // in the driver view sounds it (24 Nov 2026, Bheko).
   {
@@ -1029,9 +1036,10 @@ void main(){
     const mode = schoolCam ? CAM_MODES[3] : rideNow ? RIDE_CAM : inVehicle ? CAM_MODES[camMode] : CAM_MODES[0];
     const inCar = inVehicle && !!mode.local;
     cockpit.visible = inVehicle && !!mode.cockpit;
-    // a car with its own modelled interior (HD small car) stays drawn inside
-    if (vehicle.mesh) vehicle.mesh.visible = !cockpit.visible || !!vehicle.mesh.userData.cockpit;
-    if (cockpit.visible) updateCockpit(cockpit, vehicle.steer || 0, vehicle);
+    // every car has its own cabin now (cockpit.js / cabins.js): the outside
+    // model is hidden in the driver view (no see-through glass pass either)
+    if (vehicle.mesh) vehicle.mesh.visible = !cockpit.visible;
+    if (cockpit.visible) updateCockpit(cockpit, vehicle.steer || 0, vehicle, cockpitCtx(dt));
     setNear(inCar ? mode.near : 1.0);
     if (inCar) {
       // Rigidly mounted in the car (follows pitch and roll). Taller vans
@@ -1681,6 +1689,7 @@ void main(){
     }
 
     hud.updateTime(now, season, solar.night > 0.5, weather.label);
+    cockpitInfo.clock = hud.clock ? hud.clock.textContent : '';
     hud.update(dt, ent);
     hud.updateDestination(gps);
     minimap.update(ent.x, ent.z, ent.yaw, gps.dest, gps.route);

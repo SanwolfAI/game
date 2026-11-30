@@ -18,6 +18,21 @@ Each model's licence file sits next to it in `src/assets/vehicles/`.
 
 Credit line for the small car: "Low Poly Small car" by scailman, CC BY 4.0, Sketchfab.
 
+## Car interiors (driver view)
+
+Built in code for this game (`src/game/cockpit.js`, `src/game/cabins.js`,
+`src/game/cabinKit.js`): the E30, Polo Vivo, Quantum taxi and Hilux cabins, their
+live dials and displays, and the Polo's map screen. Seat cloth, carpet, rubber
+mats and the plastic / leather grain are Poly Haven textures (CC0):
+leather_white, dirty_carpet, rubber_tiles, poly_wool_herringbone, jersey_melange,
+fabric_pattern_05 (https://polyhaven.com, CC0). Details:
+`src/assets/interior/CREDITS.txt`.
+
+Sketchfab interior models checked and **not** used (30 Nov 2026): "BMW M3 E30"
+by WolfGames36 (CC BY, but its parts are named like a racing game's car files,
+so it may be ripped from a game); "BMW E30" by emilisbrz (CC BY, but no
+textured interior).
+
 ## Map data
 
 © OpenStreetMap contributors (ODbL).

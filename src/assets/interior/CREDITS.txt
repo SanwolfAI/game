@@ -1,0 +1,19 @@
+Car interior textures (driver view; src/game/cabinKit.js, cockpit.js, cabins.js)
+All CC0 (public domain) from Poly Haven - https://polyhaven.com/license
+Downloaded at 1K, resized to 512 px (carpet, rubber: 256 px), turned to grey and
+evened out (so each part's own colour tints them), JPG q82. e30-check.jpg is
+recoloured (anthracite with red and grey lines) for the E30's check seat cloth.
+
+grain.jpg        dash plastic, leather, trims    https://polyhaven.com/a/leather_white          (Poly Haven, CC0)
+carpet.jpg       E30 / Polo carpet               https://polyhaven.com/a/dirty_carpet           (Poly Haven, CC0)
+rubber.jpg       Quantum / Hilux rubber mats     https://polyhaven.com/a/rubber_tiles           (Poly Haven, CC0)
+herringbone.jpg  Quantum / Hilux seat cloth      https://polyhaven.com/a/poly_wool_herringbone  (Poly Haven, CC0)
+melange.jpg      Polo seat cloth                 https://polyhaven.com/a/jersey_melange         (Poly Haven, CC0)
+e30-check.jpg    E30 check seat cloth            https://polyhaven.com/a/fabric_pattern_05      (Poly Haven, CC0; col_02, recoloured)
+
+Downloads: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<id>/<id>_diff_1k.jpg
+(fabric_pattern_05: .../fabric_pattern_05/fabric_pattern_05_col_02_1k.jpg)
+
+Everything else in the cabins (shapes, dials, displays, the Polo's map screen,
+the taxi's route card and stickers) is drawn in code for this game (CC0).
+No photo or model of a real car interior is copied.
