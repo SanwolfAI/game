@@ -1,9 +1,10 @@
 import { createE30Engine, E30_IDLE, E30_REDLINE } from './engineE30.js';
+import { createSampledEngine, createRoadAndTraffic, engineSetFor } from './engineSampled.js';
 import { GEAR_TOP } from './drive.js';
 
 let ctx = null;
 // One output node for every sound, so Settings can set the volume (28 Nov
-// 2026, front page): 'all' = everything, 'engine' = engine and traffic hum.
+// 2026, front page): 'all' = everything, 'engine' = engines and road noise.
 let out = null;
 const readVol = (k) => {
   try {
@@ -92,7 +93,14 @@ export function tick(on = true) {
   osc.stop(t + 0.03);
 }
 
-// ---- Engine sound (synth): player engine + up to 3 nearby traffic hums ----
+// ---- Engine and road sound ----
+// 1 Dec 2026 (owner: "there's this sound, don't know if it's the car or wind,
+// but it's unsettling"): the old synth engine (sawtooth + square through a
+// resonant lowpass) and three always-on traffic hum oscillators made a
+// constant wavering drone whenever any car was within 60 m, even on foot.
+// Now every car plays recorded engine loops (engineE30.js for the gusheshe,
+// engineSampled.js for the rest), traffic is tyre noise plus quiet recorded
+// engines that fade to nothing past 30 m, and there are no steady tones.
 let engine = null;
 let muted = false;
 try {
@@ -101,25 +109,20 @@ try {
   muted = false;
 }
 
-function makeVoice(audio, out, type, sub) {
+// Last resort if no recording loads (offline first run, broken decoder):
+// a soft, filtered engine-ish tone with no resonance, only while driving.
+function makeFallback(audio, out) {
   const osc = audio.createOscillator();
-  osc.type = type;
-  const osc2 = audio.createOscillator();
-  osc2.type = sub;
+  osc.type = 'sawtooth';
   const filter = audio.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 600;
-  filter.Q.value = 2;
+  filter.frequency.value = 300;
+  filter.Q.value = 0.5;
   const gain = audio.createGain();
   gain.gain.value = 0;
-  const g2 = audio.createGain();
-  g2.gain.value = 0.6;
-  osc.connect(filter);
-  osc2.connect(g2).connect(filter);
-  filter.connect(gain).connect(out);
+  osc.connect(filter).connect(gain).connect(out);
   osc.start();
-  osc2.start();
-  return { osc, osc2, filter, gain };
+  return { osc, filter, gain };
 }
 
 function ensureEngine() {
@@ -129,19 +132,34 @@ function ensureEngine() {
   const master = audio.createGain();
   master.gain.value = vols.engine;
   master.connect(dest(audio));
-  const player = makeVoice(audio, master, 'sawtooth', 'square');
-  const traffic = [];
-  for (let i = 0; i < 3; i++) traffic.push(makeVoice(audio, master, 'triangle', 'sawtooth'));
-  // recorded BMW straight-six for the gusheshe (loads in the background;
-  // the synth voice covers until it is ready or if it fails to load)
+  // recorded BMW straight-six for the gusheshe (loads in the background)
   let e30 = null;
   try {
     e30 = createE30Engine(audio, master);
   } catch (err) {
     console.warn('E30 engine sound unavailable', err);
   }
-  engine = { audio, master, player, traffic, e30, gear: 1, shift: 0 };
+  let road = null;
+  try {
+    road = createRoadAndTraffic(audio, master);
+  } catch (err) {
+    console.warn('road sound unavailable', err);
+  }
+  engine = { audio, master, e30, road, sets: {}, fallback: null, gear: 1, shift: 0 };
   return engine;
+}
+
+// the player's recorded engine for this car type (made the first time it is driven)
+function sampledFor(e, setName) {
+  if (!e.sets[setName]) {
+    try {
+      e.sets[setName] = createSampledEngine(e.audio, e.master, setName);
+    } catch (err) {
+      console.warn('engine sound unavailable', err);
+      e.sets[setName] = { update: () => false, failed: true };
+    }
+  }
+  return e.sets[setName];
 }
 
 export function isMuted() {
@@ -162,7 +180,7 @@ export function toggleMute() {
 // km/h per gear: shared with the dashboard gear digit (drive.js)
 
 // kmh: player speed, throttle 0..1, running: engine on (in a vehicle),
-// cars: [{d, v}] nearest traffic (distance m, speed m/s), at most 3,
+// cars: [{d, v}] nearest traffic (distance m, speed m/s),
 // typeId: the player's vehicle type ('gusheshe' gets the recorded E30 engine).
 export function updateEngine(dt, kmh, throttle, running, cars, typeId) {
   const e = ensureEngine();
@@ -179,32 +197,38 @@ export function updateEngine(dt, kmh, throttle, running, cars, typeId) {
   const lo = GEAR_TOP[g - 1];
   const hi = Math.min(GEAR_TOP[g], 180);
   const frac = Math.max(0, Math.min(1, (v - lo) / Math.max(hi - lo, 1)));
-  let rpm = 850 + frac * 4600 + throttle * 600;
-  if (v < 2) rpm = 850 + throttle * 2800; // revving at standstill
-  if (e.shift > 0) rpm *= 0.82;
-  const f = (rpm / 60) * 2; // 4-cylinder firing frequency
   // gusheshe: recorded M20-style straight-six, revs ~820 idle to 6500 redline
   let e30rpm = v < 2 ? E30_IDLE + throttle * 2600 : 1100 + frac * 4700 + throttle * 400;
   if (e.shift > 0) e30rpm *= 0.8;
   e30rpm = Math.min(E30_REDLINE, e30rpm);
   const isE30 = typeId === 'gusheshe';
   const e30On = e.e30 ? e.e30.update(dt, e30rpm, throttle, running, isE30) : false;
-  const p = e.player;
-  p.osc.frequency.setTargetAtTime(f, t, 0.05);
-  p.osc2.frequency.setTargetAtTime(f / 2, t, 0.05);
-  p.filter.frequency.setTargetAtTime(380 + throttle * 1300 + frac * 500, t, 0.08);
-  const synthOn = running && !(isE30 && e30On);
-  p.gain.gain.setTargetAtTime(synthOn ? 0.05 + throttle * 0.07 + frac * 0.02 : 0, t, 0.08);
-  for (let i = 0; i < 3; i++) {
-    const tv = e.traffic[i];
-    const c = cars && i < cars.length ? cars[i] : null;
-    const gain = c ? 0.045 * Math.max(0, 1 - c.d / 60) : 0;
-    const tf = 45 + Math.min(c ? c.v : 0, 20) * 4;
-    tv.osc.frequency.setTargetAtTime(tf, t, 0.2);
-    tv.osc2.frequency.setTargetAtTime(tf / 2, t, 0.2);
-    tv.filter.frequency.setTargetAtTime(320, t, 0.2);
-    tv.gain.gain.setTargetAtTime(gain * gain * 20, t, 0.15);
+
+  // every other car: recorded petrol or diesel 4-cylinder
+  const setName = engineSetFor(typeId);
+  let rpm;
+  if (setName === 'diesel') rpm = v < 2 ? 740 + throttle * 1900 : 950 + frac * 2900 + throttle * 300;
+  else rpm = v < 2 ? 850 + throttle * 2800 : 1100 + frac * 4300 + throttle * 500;
+  if (e.shift > 0) rpm *= 0.82;
+  let sampledOn = false;
+  for (const name in e.sets) {
+    // other sets (a car you just left) fade out
+    if (name !== setName || isE30 || !running) e.sets[name].update(dt, rpm, 0, false);
   }
+  if (!isE30 && running) {
+    const s = sampledFor(e, setName);
+    sampledOn = s.update(dt, rpm, throttle, true);
+  }
+  // fallback tone only while driving and only if no recording is playing
+  const needFallback = running && !(isE30 ? e30On : sampledOn) && (isE30 ? e.e30 && e.e30.failed : e.sets[setName] && e.sets[setName].failed);
+  if (needFallback && !e.fallback) e.fallback = makeFallback(e.audio, e.master);
+  if (e.fallback) {
+    const f = ((isE30 ? e30rpm : rpm) / 60) * 2;
+    e.fallback.osc.frequency.setTargetAtTime(f, t, 0.05);
+    e.fallback.filter.frequency.setTargetAtTime(220 + throttle * 600, t, 0.08);
+    e.fallback.gain.gain.setTargetAtTime(needFallback ? 0.025 + throttle * 0.035 : 0, t, 0.1);
+  }
+  if (e.road) e.road.update(dt, kmh, running, cars);
 }
 
 // Another driver's hooter, quieter with distance (impatient traffic).
@@ -319,12 +343,18 @@ export function thunderSound(far = 0.5) {
 }
 
 let rain = null;
-// Rain hiss loop, level 0..1.
+// Rain hiss loop, level 0..1. Only while it is actually raining (the same
+// 0.03 the rain streaks use): the weather blend never reaches exactly 0, so
+// before 1 Dec 2026 a faint hiss stayed on in dry weather.
+export const RAIN_ON = 0.03;
+export function rainGain(level) {
+  return level > RAIN_ON ? Math.min(1, (level - RAIN_ON) / (1 - RAIN_ON)) * 0.16 : 0;
+}
 export function setRainLevel(level) {
   const audio = context();
   if (!audio || audio.state === 'suspended') return;
   if (!rain) {
-    if (level < 0.02) return;
+    if (level <= RAIN_ON) return;
     const buf = audio.createBuffer(1, 16000 * 2, 16000); // hiss loop at 16 kHz: less to build
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.004 ? 2.5 : 1);
@@ -341,5 +371,5 @@ export function setRainLevel(level) {
     src.start();
     rain = { g };
   }
-  rain.g.gain.setTargetAtTime(muted ? 0 : level * 0.16, audio.currentTime, 0.4);
+  rain.g.gain.setTargetAtTime(muted ? 0 : rainGain(level), audio.currentTime, 0.4);
 }
