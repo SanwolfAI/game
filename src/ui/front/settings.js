@@ -1,5 +1,5 @@
 // Settings. The in-game pause menu opens a SMALL version (29 Nov 2026, owner):
-// sound, volumes, vibration, steering type, sensitivity and control size /
+// sound on/off, sound volume, engine volume, vibration, steering type, sensitivity and control size /
 // place only. The front page shows the full screen below:
 // General - sound, volumes, vibration, mirrors, FPS counter, sensitivity,
 // tutorial, safe mode; Controls - steering type (wheel / buttons / tilt),
@@ -49,8 +49,8 @@ export function settingsScreen({ go, onTutorial }) {
     if (lite) {
       html += '<div class="fp-setlist">';
       html += row('Sound', seg('sound', [['on', 'On'], ['off', 'Off']], isMuted() ? 'off' : 'on'));
-      html += row('Volume', range('all', getVolume('all')));
-      html += row('Engine volume', range('engine', getVolume('engine')));
+      html += row('Sound volume', range('all', getVolume('all')));
+      html += row('Engine volume', range('engine', getVolume('engine')), 'engines and road noise');
       html += row('Vibration', seg('haptics', [['on', 'On'], ['off', 'Off']], p.haptics ? 'on' : 'off'));
       html += row('Steering', seg('controls', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], p.controls));
       if (p.controls === 'tilt') html += row('Tilt', '<button class="fp-btn small" data-x="centre">Centre</button>');
@@ -63,8 +63,8 @@ export function settingsScreen({ go, onTutorial }) {
       // (built above)
     } else if (tab === 'general') {
       html += row('Sound', seg('sound', [['on', 'On'], ['off', 'Off']], isMuted() ? 'off' : 'on'));
-      html += row('Volume', range('all', getVolume('all')));
-      html += row('Engine volume', range('engine', getVolume('engine')), 'engine and traffic');
+      html += row('Sound volume', range('all', getVolume('all')));
+      html += row('Engine volume', range('engine', getVolume('engine')), 'engines and road noise');
       html += row('Vibration', seg('haptics', [['on', 'On'], ['off', 'Off']], p.haptics ? 'on' : 'off'));
       html += row('Mirrors', seg('mirrors', [['on', 'On'], ['off', 'Off', 'faster']], p.mirrors === false ? 'off' : 'on'));
       html += row('FPS counter', seg('fps', [['on', 'On'], ['off', 'Off']], p.fps ? 'on' : 'off'));

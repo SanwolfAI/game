@@ -71,6 +71,15 @@ checked from the recordings' sound; the models are as their uploaders name them)
                                 CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
   Changes: trimmed, pitch-flattened, looped, level-matched and re-encoded to Opus and AAC (this project).
 
+Polo / Quantum / Hilux / SAPS van and traffic engine sound (src/assets/audio/petrol_*, diesel_* .ogg / .m4a,
+built by scripts/build-car-sounds.py), all CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/:
+  petrol_idle   "car, engine, start, Chevrolet Lacetti 1.4" by AlexanderChe  https://freesound.org/people/AlexanderChe/sounds/362942/
+  petrol_high   "car, driving, Chevrolet Lacetti 1.4" by AlexanderChe        https://freesound.org/people/AlexanderChe/sounds/362945/
+  diesel_idle, diesel_high   "4WD Engine & Rev.wav" (Toyota Hilux diesel) by Alex_hears_things
+                             https://freesound.org/people/Alex_hears_things/sounds/379914/
+  Changes: trimmed, pitch-flattened, looped, level-matched and re-encoded to Opus and AAC (this project).
+Tyre / road noise and rain hiss: made in code (CC0, this project).
+
 Ride icons (hail a taxi, Hamba Ride app; src/game/rides.js):
 Lucide icons hand, smartphone, car-taxi-front, car, map-pin, map, fast-forward, x, check, wallet
   https://lucide.dev   ISC licence https://github.com/lucide-icons/lucide/blob/main/LICENSE   inlined as SVG paths

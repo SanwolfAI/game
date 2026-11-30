@@ -47,6 +47,20 @@ by WolfGames36 (CC BY, but its parts are named like a racing game's car files,
 so it may be ripped from a game); "BMW E30" by emilisbrz (CC BY, but no
 textured interior).
 
+## Engine sounds (Freesound)
+
+| Sound | Author | Source | Licence | Used for |
+|---|---|---|---|---|
+| "car, engine, start, Chevrolet Lacetti 1.4" | AlexanderChe | https://freesound.org/people/AlexanderChe/sounds/362942/ | CC0 1.0 | Petrol idle loop (Polo Vivo, traffic). `src/assets/audio/petrol_idle.*` |
+| "car, driving, Chevrolet Lacetti 1.4" | AlexanderChe | https://freesound.org/people/AlexanderChe/sounds/362945/ | CC0 1.0 | Petrol driving loop (Polo Vivo, traffic). `src/assets/audio/petrol_high.*` |
+| "4WD Engine & Rev.wav" (Toyota Hilux diesel) | Alex_hears_things (Alex Fitzwater) | https://freesound.org/people/Alex_hears_things/sounds/379914/ | CC0 1.0 | Diesel idle and rev loops (Quantum taxi, Hilux, SAPS van). `src/assets/audio/diesel_*.*` |
+| "car-start.mp3" (BMW Z3) | Erdie | https://freesound.org/people/Erdie/sounds/21741/ | CC BY 4.0 | Gusheshe start-up and idle |
+| "BMWM3_01.wav" | ikbenraar | https://freesound.org/people/ikbenraar/sounds/415276/ | CC BY 4.0 | Gusheshe driving loops |
+
+CC0: https://creativecommons.org/publicdomain/zero/1.0/ (no attribution needed; credited anyway).
+Trimmed, pitch-flattened, looped, level-matched and re-encoded by `scripts/build-car-sounds.py`
+and `scripts/build-engine-sound.py`. Tyre / road noise and rain hiss are made in code (CC0, this project).
+
 ## Map data
 
 © OpenStreetMap contributors (ODbL).
