@@ -1,0 +1,165 @@
+/* SANWOLF TECH start-up intro (1 Dec 2026, owner).
+   Plays once on every start, before the loading screen / front page.
+   NOT skippable (owner rule). 3.5 s:
+     0.1-0.9 s  gold wolf fades + scales in
+     0.9-1.65 s gold light sweep across the wolf
+     1.2-2.0 s  "SANWOLF TECH" letters rise in (real text, gold gradient)
+     1.95-2.65 s the Beehive Hub bee flies in on a curve and lands on the O
+     3.0-3.5 s  fade out to whatever is ready (loading screen or front page)
+   - The city keeps loading underneath: this is only a DOM overlay.
+   - Only transform and opacity are animated (compositor-only, no repaints),
+     so budget GPUs (PowerVR GE8322, Mali on the A04) pay nothing per frame.
+   Art: the owner's own SANWOLF TECH wolf and Beehive Hub bee
+   (src/assets/brand/). Font: Montserrat 500, SIL OFL 1.1, subset to the
+   intro's letters (src/assets/brand/Montserrat-OFL.txt, see CREDITS.md). */
+@font-face {
+  font-family: "SanwolfMont";
+  src: url(../assets/brand/montserrat-500-sanwolf.woff2) format("woff2");
+  font-weight: 500;
+  font-display: block;
+}
+#izk-intro { display: none; }
+html.izk-intro #izk-intro {
+  --in-t: 3.5s;
+  --wolf-h: clamp(100px, 44vmin, 330px);
+  position: fixed; inset: 0; z-index: 99999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: clamp(14px, 5vmin, 34px);
+  background: #000;
+  pointer-events: auto; touch-action: none;
+  -webkit-user-select: none; user-select: none;
+  will-change: opacity;
+  animation: izk-in-out var(--in-t) linear both;
+}
+#izk-intro .in-glow {
+  position: absolute; left: 50%; top: 50%;
+  width: 96vmin; height: 96vmin; margin: -56vmin 0 0 -48vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(214, 170, 80, 0.15) 0%, rgba(214, 170, 80, 0.045) 40%, rgba(0, 0, 0, 0) 68%);
+  opacity: 0; will-change: opacity;
+  animation: izk-in-glow var(--in-t) linear both;
+}
+#izk-intro .in-wolf {
+  position: relative;
+  height: var(--wolf-h);
+  width: calc(var(--wolf-h) * 648 / 720);
+  opacity: 0; will-change: transform, opacity;
+  animation: izk-in-wolf var(--in-t) linear both;
+}
+#izk-intro .in-wolf img { display: block; width: 100%; height: 100%; }
+/* gold light sweep: a soft bar moving across, cut to the wolf's gold facets */
+#izk-intro .in-sweep {
+  position: absolute; inset: 0; overflow: hidden;
+  -webkit-mask-image: url(../assets/brand/sanwolf-wolf-mask.webp); mask-image: url(../assets/brand/sanwolf-wolf-mask.webp);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+}
+#izk-intro .in-sweep i {
+  position: absolute; top: -10%; bottom: -10%; left: 0; width: 42%;
+  background: linear-gradient(100deg, rgba(255, 238, 190, 0) 0%, rgba(255, 242, 205, 0.7) 46%, rgba(255, 252, 236, 0.9) 52%, rgba(255, 238, 190, 0) 100%);
+  transform: translateX(-130%);
+  will-change: transform;
+  animation: izk-in-sweep var(--in-t) linear both;
+}
+/* "SANWOLF TECH": real text, crisp at any size */
+#izk-intro .in-word {
+  position: relative;
+  font-family: "SanwolfMont", "Montserrat", "Century Gothic", "Futura", "Avenir Next", "Segoe UI", Roboto, sans-serif;
+  font-weight: 500;
+  font-size: clamp(19px, 7vmin, 46px);
+  line-height: 1;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em; /* balances the spacing after the last H */
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: #e5c06c;
+}
+#izk-intro .in-word b {
+  display: inline-block; position: relative; font-weight: inherit;
+  background: linear-gradient(180deg, #fff3cf 0%, #f3dc9b 30%, #e0b75e 58%, #b8852e 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  opacity: 0; transform: translateY(0.45em); will-change: transform, opacity;
+  animation: izk-in-letter 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(1.2s + var(--i) * 0.045s);
+}
+#izk-intro .in-word .sp { display: inline-block; width: 0.32em; }
+/* the Beehive Hub bee lands on top of the O (about 0.8x the cap height) */
+#izk-intro .in-bee {
+  position: absolute; z-index: 1;
+  left: calc(50% - 0.17em); bottom: 0.84em; /* cap top of the O (line-height 1) */
+  width: calc(0.56em * 281 / 256); height: 0.56em;
+  margin-left: calc(-0.28em * 281 / 256);
+  pointer-events: none;
+  opacity: 0; will-change: transform, opacity;
+  animation: izk-in-bee-x var(--in-t) linear both;
+}
+#izk-intro .in-bee span { display: block; width: 100%; height: 100%; will-change: transform; animation: izk-in-bee-y var(--in-t) linear both; }
+#izk-intro .in-bee img {
+  display: block; width: 100%; height: 100%;
+  transform-origin: 60% 40%; will-change: transform;
+  animation: izk-in-flutter 0.07s linear 1.95s 10 alternate;
+}
+@supports not ((mask-image: url(x)) or (-webkit-mask-image: url(x))) {
+  #izk-intro .in-sweep { display: none; }
+}
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  #izk-intro .in-word b { background: none; -webkit-text-fill-color: currentColor; color: #e5c06c; }
+}
+
+/* 3.5 s clock: 1% = 35 ms */
+@keyframes izk-in-out {
+  0%, 85.7% { opacity: 1; visibility: visible; }
+  99.9% { opacity: 0; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@keyframes izk-in-glow {
+  0%, 8% { opacity: 0; }
+  40% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@keyframes izk-in-wolf {
+  0%, 3% { opacity: 0; transform: scale(0.86); animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  25.7% { opacity: 1; transform: scale(1); }
+  100% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes izk-in-sweep {
+  0%, 25.7% { transform: translateX(-130%); animation-timing-function: cubic-bezier(0.45, 0, 0.35, 1); }
+  47.1% { transform: translateX(250%); }
+  100% { transform: translateX(250%); }
+}
+@keyframes izk-in-letter {
+  from { opacity: 0; transform: translateY(0.45em); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* bee path: comes in from beyond the H just above the letters, arcs up
+   and settles on the O (x eases out, y rises then drops = a curve that
+   stays clear of the wolf) */
+@keyframes izk-in-bee-x {
+  0%, 55.7% { opacity: 0; transform: translateX(8em); animation-timing-function: cubic-bezier(0.25, 0.55, 0.3, 1); }
+  60% { opacity: 1; }
+  75.7% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes izk-in-bee-y {
+  0%, 55.7% { transform: translateY(-0.15em) rotate(-10deg); animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  66% { transform: translateY(-0.85em) rotate(-6deg); animation-timing-function: cubic-bezier(0.3, 0.2, 0.4, 1); }
+  73.5% { transform: translateY(0.06em) rotate(2deg); animation-timing-function: ease-out; }
+  76.5% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes izk-in-flutter {
+  from { transform: rotate(-3deg) scale(1, 0.95); }
+  to { transform: rotate(3deg) scale(1.02, 1); }
+}
+
+/* Reduced motion: plain fades, nothing moves. Same 3.5 s, still not skippable. */
+@media (prefers-reduced-motion: reduce) {
+  #izk-intro .in-sweep { display: none; }
+  #izk-intro .in-wolf, #izk-intro .in-glow { animation: izk-in-fade var(--in-t) linear both; transform: none; }
+  #izk-intro .in-word b { animation: izk-in-fade-word var(--in-t) linear both; transform: none; }
+  #izk-intro .in-bee { animation: izk-in-fade-bee var(--in-t) linear both; transform: none; }
+  #izk-intro .in-bee span, #izk-intro .in-bee img { animation: none; transform: none; }
+}
+@keyframes izk-in-fade { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes izk-in-fade-word { 0%, 30% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes izk-in-fade-bee { 0%, 55% { opacity: 0; } 72% { opacity: 1; } 100% { opacity: 1; } }
