@@ -1,6 +1,6 @@
-# Credits
+# Credits: eThekwini Drive Simulator
 
-Third-party assets used in Izinja zase Kasi (IZK). The full list is also in the
+Third-party assets used in eThekwini Drive Simulator. The full list is also in the
 game: open the map and tap **Credits** (`src/ui/bigmap.js`, `#model-credits`).
 Texture and plant credits: `src/assets/hd/CREDITS.txt`.
 

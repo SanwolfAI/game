@@ -1,4 +1,4 @@
-// Title screen (also the loading screen): IZK logo over a Durban beachfront
+// Title screen (also the loading screen): eThekwini Drive Simulator logo over a Durban beachfront
 // skyline at sunset (Moses Mabhida arch, hotels, palms, the Indian Ocean),
 // drawn in code so it is sharp on any screen and costs no download.
 // While the city loads: progress bar + one short tip at a time.
@@ -210,7 +210,7 @@ export class TitleScreen {
       <canvas class="izk-sky"></canvas>
       <div class="izk-shade"></div>
       <div class="izk-tleft">
-        <div class="izk-logo"><span class="izk-l1">IZK</span><span class="izk-l2">Izinja <em>zase Kasi</em></span><span class="izk-l3">Durban · KwaZulu-Natal</span></div>
+        <div class="izk-logo"><span class="izk-l1">eThekwini</span><span class="izk-l2">Drive <em>Simulator</em></span><span class="izk-l3">Durban · KwaZulu-Natal</span></div>
         <div class="izk-menu">
           <button class="izk-btn big izk-play">${hasSave ? 'Continue' : 'Play'}</button>
           <button class="izk-btn izk-story" style="display:none">Story</button>

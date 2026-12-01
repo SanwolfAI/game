@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (visible && lastBeat > 0 && SystemClock.elapsedRealtime() - lastBeat > 12000 && (frozen == null || !frozen.isShowing())) {
                 frozen = new AlertDialog.Builder(MainActivity.this)
-                        .setTitle("IZK isn't responding")
+                        .setTitle("eThekwini Drive Simulator isn't responding")
                         .setMessage("The game has frozen. Wait a bit longer, or restart in safe mode (lighter graphics, you keep your save).")
                         .setPositiveButton("Wait", (d, w) -> lastBeat = SystemClock.elapsedRealtime())
                         .setNegativeButton("Restart (safe)", (d, w) -> { lastBeat = 0; web.loadUrl(GAME + "?safe=1"); })

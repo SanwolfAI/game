@@ -16,7 +16,7 @@ export function homeScreen({ go, play, hasSave }) {
     <div class="fp-garage-bg"><i class="fp-l1"></i><i class="fp-l2"></i><i class="fp-l3"></i><div class="fp-floor"></div></div>
     <div class="fp-stage"></div>
     <div class="fp-htop">
-      <div class="fp-brand"><b>IZK</b><span>Izinja <em>zase Kasi</em></span></div>
+      <div class="fp-brand"><b>eThekwini</b><span>Drive <em>Simulator</em></span></div>
       <span class="fp-sp"></span>
       <span class="fp-cash" data-cash></span>
       <button class="fp-iconbtn" data-go="settings" aria-label="Settings">${ico('gear')}</button>

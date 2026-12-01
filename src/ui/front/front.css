@@ -51,7 +51,7 @@ body.front-on #hud, body.front-on #touch, body.front-on #izk-run, body.front-on 
 
 .fp-htop { position: absolute; left: var(--fp-l); right: var(--fp-r); top: var(--fp-t); height: 44px; display: flex; align-items: center; gap: 10px; }
 .fp-brand { display: flex; align-items: baseline; gap: 8px; line-height: 1; }
-.fp-brand b { font: 900 30px/1 "Arial Black", "Trebuchet MS", sans-serif; font-style: italic; letter-spacing: 1px;
+.fp-brand b { font: 900 24px/1 "Arial Black", "Trebuchet MS", sans-serif; font-style: italic; letter-spacing: 1px;
   background: linear-gradient(180deg, #fff3c4, #ffd25e 45%, #ff8f2e); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .fp-brand span { font-weight: 800; font-size: 13px; letter-spacing: 0.5px; color: var(--fp-dim); }
 .fp-brand em { font-style: normal; color: var(--fp-y); }
