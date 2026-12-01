@@ -675,6 +675,12 @@ export class StoryEngine {
     this.#objective();
   }
 
+  // Compact mission pill (1 Dec 2026, owner: the long white sentence covered
+  // the road). The HUD shows only: icon, distance left, time left and the
+  // mission's counters (bumps, speed limit, spins...). The full instruction
+  // (`text`) still goes to the UI for the brief step-start caption, the pause
+  // menu and the Story journal; it is never drawn on the driving HUD.
+  // parts: [{ k: key, t: text, warn: red }]
   #objective() {
     const r = this.run;
     if (!r || !r.step) return;
@@ -682,36 +688,45 @@ export class StoryEngine {
     const st = r.st;
     const ch = this.chapter(r.m.chapter);
     let text = step.text || '';
-    let extra = '';
+    let km = null;
     let timer = null;
+    const parts = [];
     const me = this.ctx.me();
-    if (st.noCar) text = 'Get in your car (ACTION next to it)';
-    else if (step.do === 'reach' || st.noRoute) {
-      const d = st.target ? dist(me, st.target) : 0;
-      extra = d > 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`;
+    const fmtD = (d) => (d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`);
+    if (st.noCar) {
+      text = 'Get in your car (ACTION next to it)';
+      parts.push({ k: 'car', t: 'get in your car' });
+    } else if (step.do === 'reach' || st.noRoute) {
+      km = st.target ? fmtD(dist(me, st.target)) : null;
       if (st.limit) timer = Math.max(0, st.limit - st.t);
-      if (step.fragile) extra += ` · bumps ${st.bumps}/${step.fragile}`;
-      if (step.maxKmh) extra += ` · max ${step.maxKmh} km/h`;
-      if (st.slow) extra += ' · stop here';
-    } else if (step.do === 'earn') extra = `R${Math.floor(st.got)} of R${step.amount}`;
+      // red at the last allowed bump: one more fails the mission
+      if (step.fragile) parts.push({ k: 'bumps', t: `bumps ${st.bumps}/${step.fragile}`, warn: st.bumps >= step.fragile });
+      if (step.maxKmh) parts.push({ k: 'max', t: `max ${step.maxKmh}` });
+      if (st.slow) parts.push({ k: 'stop', t: 'stop here', warn: true });
+    } else if (step.do === 'earn') parts.push({ k: 'earn', t: `R${Math.floor(st.got)}/R${step.amount}` });
     else if (step.do === 'pay') {
       const need = step.amount - this.ctx.money();
-      if (st.later) text = need > 0 ? `Earn R${need.toLocaleString('en-ZA')} more, then come back here to pay` : 'Come back to the car wash to pay';
+      if (st.later) {
+        text = need > 0 ? `Earn R${need.toLocaleString('en-ZA')} more, then come back here to pay` : 'Come back to the car wash to pay';
+        parts.push({ k: 'pay', t: need > 0 ? `earn R${need.toLocaleString('en-ZA')}` : 'pay at the wash' });
+      } else parts.push({ k: 'pay', t: `pay R${step.amount.toLocaleString('en-ZA')}` });
     } else if (step.do === 'spin') {
-      const d = dist(me, st.target);
-      extra = st.inRing ? `spins ${(st.spun / (Math.PI * 2)).toFixed(1)} of ${step.turns}` : `${Math.round(d)} m to the ring`;
+      if (st.inRing) parts.push({ k: 'spins', t: `spins ${(st.spun / (Math.PI * 2)).toFixed(1)}/${step.turns}` });
+      else km = `${Math.round(dist(me, st.target))} m`;
       if (step.time && st.t > 0) timer = Math.max(0, step.time - st.t);
     } else if (step.do === 'follow') {
-      if (st.count > 0) extra = 'the taxi is pulling off...';
+      if (st.count > 0) parts.push({ k: 'taxi', t: 'taxi pulling off' });
       else if (st.actor) {
-        const d = Math.hypot(st.actor.x - me.x, st.actor.z - me.z);
-        extra = `taxi ${Math.round(d)} m ahead`;
-        if (st.lostT > 0) extra += ` · LOSING IT ${Math.ceil(6 - st.lostT)}s`;
+        parts.push({ k: 'taxi', t: `taxi ${Math.round(Math.hypot(st.actor.x - me.x, st.actor.z - me.z))} m` });
+        if (st.lostT > 0) parts.push({ k: 'lost', t: `losing it ${Math.ceil(6 - st.lostT)}s`, warn: true });
       }
     } else if (step.do === 'race') {
-      if (st.count > 0) extra = `get ready... ${Math.ceil(st.count)}`;
-      else extra = `${st.pos === 1 ? '1st' : '2nd'} · ring ${Math.min(st.g + 1, st.gates.length - 1)}/${st.gates.length - 1}`;
-    }
-    this.ctx.ui.objective({ title: `${this.label(r.m)} ${r.m.title}`, text, extra, timer, color: ch.color, icon: r.m.icon });
+      if (st.count > 0) parts.push({ k: 'go', t: `ready ${Math.ceil(st.count)}` });
+      else {
+        parts.push({ k: 'pos', t: st.pos === 1 ? '1st' : '2nd', warn: st.pos !== 1 });
+        parts.push({ k: 'ring', t: `ring ${Math.min(st.g + 1, st.gates.length - 1)}/${st.gates.length - 1}` });
+      }
+    } else if (step.do === 'licence') parts.push({ k: 'lic', t: step.need === 'learner' ? "learner's test" : step.need === 'prdp' ? 'PrDP test' : 'licence test' });
+    this.ctx.ui.objective({ label: this.label(r.m), title: r.m.title, text, km, timer, parts, color: ch.color, icon: r.m.icon });
   }
 }

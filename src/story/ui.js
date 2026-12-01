@@ -4,6 +4,7 @@
 // popup is registered with dialogs.js so game input pauses while it shows.
 
 import { registerDialog } from '../ui/dialogs.js';
+import { setJobInfo } from '../ui/jobinfo.js';
 import { portraitURL } from './portraits.js';
 import { CAST, CHAPTERS, MISSIONS, PLACES } from './missions.js';
 
@@ -40,14 +41,20 @@ const P = {
 export const icon = (k, cls = '') => `<svg class="sz-ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[k] || P.book}</svg>`;
 
 const CSS = `
-#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 54px);transform:translateX(-50%);z-index:20;max-width:min(560px,52vw);padding:5px 12px 6px 8px;border-radius:12px;background:rgba(10,16,24,.78);color:#f3f5f7;font:600 12.5px/1.3 system-ui,sans-serif;pointer-events:none;display:none;border-left:4px solid #e2463a;box-shadow:none}
-#sz-obj.show{display:flex;gap:8px;align-items:center}
-#sz-obj .sz-oi{flex:none;width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#111}
-#sz-obj .sz-oi .sz-ico{width:17px;height:17px}
-#sz-obj .sz-ot{font-size:10.5px;letter-spacing:.4px;text-transform:uppercase;opacity:.75}
-#sz-obj .sz-ox{color:#ffd21a;font-weight:700;margin-left:6px;white-space:nowrap}
-#sz-obj .sz-otm{font:800 15px system-ui;color:#fff;margin-left:auto;padding-left:8px;white-space:nowrap}
-#sz-obj .sz-otm.low{color:#ff6b57}
+/* compact mission pill (1 Dec 2026): one line, icon · distance · time · counters */
+#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 56px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;height:28px;max-width:min(320px,40vw);box-sizing:border-box;padding:0 11px 0 3px;border-radius:14px;background:rgba(10,16,24,.74);color:#f3f5f7;font:700 13px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;pointer-events:none;contain:layout paint}
+#sz-obj.show{display:flex}
+#sz-obj .sz-oi{flex:none;width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#111}
+#sz-obj .sz-oi .sz-ico{width:14px;height:14px}
+#sz-obj .sz-ok{color:#ffd21a}
+#sz-obj .sz-otm{font-variant-numeric:tabular-nums;color:#fff}
+#sz-obj .sz-op{color:#cfd6dd;font-weight:600}
+#sz-obj .sz-op.warn,#sz-obj .sz-otm.low{color:#ff5a47}
+#sz-obj .sz-ok:empty,#sz-obj .sz-otm:empty{display:none}
+/* the full instruction: shown once for a few seconds when a step starts, under the pill */
+#sz-objcap{position:fixed;left:50%;top:calc(var(--sat,0px) + 90px);transform:translateX(-50%);z-index:20;display:none;max-width:min(440px,56vw);box-sizing:border-box;padding:5px 11px;border-radius:10px;background:rgba(10,16,24,.7);color:#f3f5f7;font:600 12px/1.3 system-ui,sans-serif;text-align:center;pointer-events:none}
+#sz-objcap.show{display:block}
+body.dialog-open #sz-objcap{display:none}
 #sz-chat{position:fixed;left:50%;top:calc(var(--sat,0px) + 104px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;max-width:min(520px,60vw);padding:5px 12px 5px 5px;border-radius:24px;background:rgba(255,255,255,.93);color:#1b2127;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:none}
 #sz-chat.show{display:flex;animation:szpop .25s ease-out}
 #sz-chat img{width:36px;height:36px;border-radius:50%;flex:none}
@@ -130,9 +137,10 @@ const CSS = `
  #sz-scene .sz-box{padding:8px 10px}
  .sz-card{padding:12px 14px}
  .sz-card h2{font-size:19px}
- /* the objective sits under the top HUD row (place pill, nav card, menu), the chat line under it */
- #sz-obj{max-width:min(460px,52vw)}
- #sz-chat{top:calc(var(--sat,0px) + 124px)}
+ /* the pill sits under the top HUD row (place pill, nav card, menu), the chat line under it */
+ #sz-obj{top:calc(var(--sat,0px) + 54px);height:26px;font-size:12px;gap:6px;padding-right:9px}
+ #sz-objcap{top:calc(var(--sat,0px) + 86px)}
+ #sz-chat{top:calc(var(--sat,0px) + 88px)}
 }
 `;
 
@@ -286,6 +294,9 @@ export class StoryUI {
     st.textContent = CSS;
     document.head.appendChild(st);
     this.obj = this.#el('div', 'sz-obj', false);
+    this.cap = this.#el('div', 'sz-objcap', false);
+    this.capT = 0;
+    this.objFull = null; // { label, title, text } of the running step (journal, pause menu)
     this.chat = this.#el('div', 'sz-chat', false);
     this.scene = this.#pop('sz-scene');
     this.offerEl = this.#pop('sz-offer');
@@ -352,30 +363,60 @@ export class StoryUI {
     this.#show(e, true);
   }
 
-  // ---------------- objective line + chatter ----------------
+  // ---------------- mission pill + chatter ----------------
+  // o: { label, title, text, km, timer, parts: [{ k, t, warn }], color, icon }
+  // Called up to 5x a second; the DOM is touched only when a value changes:
+  // the pill is rebuilt only when its shape (icon / which counters) changes,
+  // otherwise single text nodes and classes are updated (no layout thrash).
   objective(o) {
     if (!o) {
       if (this.objKey) {
         this.objKey = '';
         this.obj.classList.remove('show');
+        this.cap.classList.remove('show');
+        this.capT = 0;
+        this.objFull = null;
+        this.objHead = '';
+        setJobInfo(null);
       }
       return;
     }
     const tm = o.timer == null ? '' : `${Math.floor(o.timer / 60)}:${String(Math.floor(o.timer % 60)).padStart(2, '0')}`;
-    const key = `${o.title}|${o.text}|${o.extra}|${tm}`;
-    if (key === this.objKey) return;
-    const head = this.objKey.split('|').slice(0, 2).join('|');
-    this.objKey = key;
-    if (head !== `${o.title}|${o.text}`) {
-      this.obj.style.borderLeftColor = o.color;
-      this.obj.innerHTML = `<span class="sz-oi" style="background:${o.color}">${icon(o.icon)}</span><span><span class="sz-ot">${esc(o.title)}</span><br><span class="sz-otx">${esc(o.text)}</span><span class="sz-ox"></span></span><span class="sz-otm"></span>`;
-      this.oxEl = this.obj.querySelector('.sz-ox');
+    const parts = o.parts || [];
+    const shape = `${o.icon}|${o.color}|${parts.map((p) => p.k).join(',')}`;
+    const head = `${o.label}|${o.title}|${o.text}`;
+    if (shape !== this.objShape) {
+      this.objShape = shape;
+      this.obj.innerHTML = `<span class="sz-oi" style="background:${o.color}">${icon(o.icon)}</span><span class="sz-ok"></span><span class="sz-otm"></span>${parts.map(() => '<span class="sz-op"></span>').join('')}`;
+      this.okEl = this.obj.querySelector('.sz-ok');
       this.otmEl = this.obj.querySelector('.sz-otm');
+      this.opEls = [...this.obj.querySelectorAll('.sz-op')];
+      this.objVals = [];
     }
-    this.oxEl.textContent = o.extra ? `· ${o.extra}` : '';
-    this.otmEl.textContent = tm;
-    this.otmEl.classList.toggle('low', o.timer != null && o.timer < 20);
-    this.obj.classList.add('show');
+    const v = this.objVals;
+    const set = (i, el, txt, cls, on) => {
+      const key = txt + (on ? '!' : '');
+      if (v[i] === key) return;
+      v[i] = key;
+      if (el.textContent !== txt) el.textContent = txt;
+      el.classList.toggle(cls, !!on);
+    };
+    set(0, this.okEl, o.km || '', 'low', false);
+    set(1, this.otmEl, tm, 'low', o.timer != null && o.timer < 60);
+    for (let i = 0; i < parts.length; i++) set(i + 2, this.opEls[i], parts[i].t, 'warn', parts[i].warn);
+    if (head !== this.objHead) {
+      this.objHead = head;
+      this.objFull = { label: o.label, title: o.title, text: o.text, color: o.color };
+      setJobInfo({ kicker: `Story · Mission ${o.label}`, title: o.title, text: o.text, color: o.color });
+      // a new instruction: show it in full once, briefly, under the pill
+      if (o.text && !(this.chatT > 0)) {
+        this.cap.textContent = o.text;
+        this.cap.classList.add('show');
+        this.capT = performance.now() + 4000; // wall clock: 4 s on screen even at low fps
+      }
+    }
+    if (!this.objKey) this.obj.classList.add('show');
+    this.objKey = 'on';
   }
 
   chatter(who, text) {
@@ -385,10 +426,19 @@ export class StoryUI {
     void this.chat.offsetWidth;
     this.chat.classList.add('show');
     this.chatT = 4.5;
+    // one line at a time under the pill
+    if (this.capT > 0) {
+      this.capT = 0;
+      this.cap.classList.remove('show');
+    }
   }
 
   tick(dt) {
     if (this.chatT > 0 && (this.chatT -= dt) <= 0) this.chat.classList.remove('show');
+    if (this.capT > 0 && performance.now() >= this.capT) {
+      this.capT = 0;
+      this.cap.classList.remove('show');
+    }
   }
 
   // ---------------- cards ----------------
@@ -498,7 +548,8 @@ export class StoryUI {
         h += `<div class="sz-m ${st}" data-m="${m.id}"><span class="sz-badge" style="background:${st === 'locked' ? '#3a4048' : ch.color}">${icon(st === 'locked' ? 'lock' : m.icon)}</span><div class="sz-mt"><b>${lab} ${st === 'locked' ? '???' : esc(m.title)}</b><span>${esc(sub)}</span></div><span class="sz-st">${stTxt}</span></div>`;
         if (open === m.id && st !== 'locked') {
           const speakers = [...new Set(m.steps.flatMap((s) => (s.lines || []).map((l) => l[0])).filter((w) => CAST[w] && w !== 'sizwe'))];
-          h += `<div class="sz-detail">${esc(st === 'done' ? m.summary : m.blurb)}<br><span style="opacity:.7">${icon('pin')} ${esc(PLACES[m.start].name)}${m.reward && m.reward.money ? ` · pays ${R(m.reward.money)}` : ''}</span>`;
+          const now = st === 'active' && this.objFull && this.objFull.text ? `<b style="display:block;margin-bottom:4px;color:#ffd76a">Now: ${esc(this.objFull.text)}</b>` : '';
+          h += `<div class="sz-detail">${now}${esc(st === 'done' ? m.summary : m.blurb)}<br><span style="opacity:.7">${icon('pin')} ${esc(PLACES[m.start].name)}${m.reward && m.reward.money ? ` · pays ${R(m.reward.money)}` : ''}</span>`;
           if (st !== 'next') h += `<div class="sz-cast">${speakers.map((w) => `<img alt="${esc(CAST[w].name)}" title="${esc(CAST[w].name)}" src="${this.face(w, 48)}">`).join('')}</div>`;
           h += '<div class="sz-row">';
           if (st === 'next') h += `<button type="button" class="sz-btn" data-act="gps" data-id="${m.id}">${icon('pin')} Show on GPS</button><button type="button" class="sz-btn main" data-act="goto" data-id="${m.id}">${icon('go')} Take me there</button>`;
