@@ -1,6 +1,7 @@
 {
-  "name": "Izinja zase Kasi (IZK) — Durban",
+  "name": "eThekwini Drive Simulator",
   "short_name": "eThekwini Drive",
+  "description": "eThekwini Drive Simulator: drive the real streets of Durban. By SANWOLF TECH.",
   "start_url": "../index.html",
   "scope": "../",
   "display": "fullscreen",

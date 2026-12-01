@@ -1978,7 +1978,7 @@ void main(){
     setTimeout(() => (location.href = location.pathname + '?safe=1'), 800);
   });
   if (window.__izkFrontHold) holdAfterFirst = true;
-  hud.toast(saved ? 'Welcome back — carrying on where you left off' : `Welcome to Izinja zase Kasi (IZK) — ${seasonForDate(now).name} ${formatSeasonTime(now)}`, 4);
+  hud.toast(saved ? 'Welcome back — carrying on where you left off' : `Welcome to eThekwini Drive Simulator — ${seasonForDate(now).name} ${formatSeasonTime(now)}`, 4);
   frame();
 }
 

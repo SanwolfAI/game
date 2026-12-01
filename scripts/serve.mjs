@@ -56,5 +56,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`eThekwini Drive running at http://localhost:${port}`);
+  console.log(`eThekwini Drive Simulator running at http://localhost:${port}`);
 });

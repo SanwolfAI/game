@@ -1,9 +1,11 @@
-# Izinja zase Kasi (IZK): Durban
+# eThekwini Drive Simulator
 
-A 3D driving game set in real Durban, built from open map data (OpenStreetMap, ODbL) and running in the browser and as an Android APK.
+eThekwini Drive Simulator, by SANWOLF TECH, is a 3D driving game set in real Durban, built from open map data (OpenStreetMap, ODbL) and running in the browser and as an Android APK.
 
 - Play in the browser: https://sanwolfai.github.io/game/
 - Android APK (rebuilt on every push to main): https://github.com/SanwolfAI/game/releases/download/apk-latest/eThekwini-Drive.apk
+
+New name (1 Dec 2026): the game used to be called Izinja zase Kasi (IZK). Its selling name is now **eThekwini Drive Simulator**. The APK file (`eThekwini-Drive.apk`), the download link above and the Android app id stay the same, so links and installed copies keep working. Saves are kept.
 
 ## The game
 
