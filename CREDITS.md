@@ -1,5 +1,7 @@
 # Credits: eThekwini Drive Simulator
 
+Developer and publisher: **SANWOLF TECH**. © 2026 SANWOLF TECH.
+
 Third-party assets used in eThekwini Drive Simulator. The full list is also in the
 game: open the map and tap **Credits** (`src/ui/bigmap.js`, `#model-credits`).
 Texture and plant credits: `src/assets/hd/CREDITS.txt`.

@@ -30,6 +30,7 @@
   background: linear-gradient(180deg, #fff3c4 0%, #ffd25e 45%, #ff8f2e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: none; }
 .izk-l2 { margin-top: 6px; font: 800 clamp(18px, 6vh, 32px)/1.1 "Trebuchet MS", system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
 .izk-l2 em { font-style: normal; color: var(--izk-y); }
+.izk-l4 { margin-top: 8px; font: 700 clamp(9px, 2.6vh, 11px)/1 system-ui, sans-serif; letter-spacing: 1.5px; color: var(--izk-dim); opacity: 0.85; }
 .izk-l3 { margin-top: 5px; font: 700 clamp(10px, 3vh, 13px)/1 system-ui, sans-serif; letter-spacing: 2.5px; text-transform: uppercase; color: var(--izk-dim); }
 .izk-menu { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: min(340px, 46vw); opacity: 0; transform: translateY(10px); transition: opacity 0.4s ease, transform 0.4s ease; pointer-events: none; }
 .izk-title.ready .izk-menu { opacity: 1; transform: none; pointer-events: auto; }

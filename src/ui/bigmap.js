@@ -54,6 +54,7 @@ export class BigMap {
       <details id="model-credits">
         <summary>Credits</summary>
         <div class="credits-body">
+          <b>eThekwini Drive Simulator</b>: developed and published by SANWOLF TECH. © 2026 SANWOLF TECH.<br>
           Map data © OpenStreetMap contributors (ODbL).<br>
           "1991 BMW 325i (E30) — Pink Slip Kings" by micorlov, <a href="https://sketchfab.com/3d-models/1991-bmw-325i-e30-pink-slip-kings-f0399f2b18394643bf57d20ba3b72a98" target="_blank" rel="noopener">Sketchfab</a>, CC BY 4.0 (optimised).<br>
           "Low-Poly BMW" by Luka.Fox, <a href="https://sketchfab.com/3d-models/low-poly-bmw-8dd6a439eed349b9a4d073ca20166ac3" target="_blank" rel="noopener">Sketchfab</a>, CC BY 4.0.<br>

@@ -1,6 +1,6 @@
 # eThekwini Drive Simulator
 
-eThekwini Drive Simulator is a 3D driving game set in real Durban, built from open map data (OpenStreetMap, ODbL) and running in the browser and as an Android APK.
+eThekwini Drive Simulator, by SANWOLF TECH, is a 3D driving game set in real Durban, built from open map data (OpenStreetMap, ODbL) and running in the browser and as an Android APK.
 
 - Play in the browser: https://sanwolfai.github.io/game/
 - Android APK (rebuilt on every push to main): https://github.com/SanwolfAI/game/releases/download/apk-latest/eThekwini-Drive.apk
