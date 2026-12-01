@@ -6,6 +6,14 @@ Third-party assets used in eThekwini Drive Simulator. The full list is also in t
 game: open the map and tap **Credits** (`src/ui/bigmap.js`, `#model-credits`).
 Texture and plant credits: `src/assets/hd/CREDITS.txt`.
 
+## Start-up intro (SANWOLF TECH)
+
+| Asset | Owner / author | Licence | Used for |
+|---|---|---|---|
+| SANWOLF TECH gold wolf logo | SANWOLF TECH (owner's own art) | All rights reserved, used by the owner | Start-up intro, `src/assets/brand/sanwolf-wolf.webp` (+ `sanwolf-wolf-mask.webp` for the light sweep) |
+| Beehive Hub gold bee | Beehive Hub (owner's company) | All rights reserved, used by the owner | Start-up intro, `src/assets/brand/beehive-bee.webp` |
+| Montserrat (weight 500, subset to the intro's letters) | The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat) | SIL Open Font License 1.1, `src/assets/brand/Montserrat-OFL.txt` | "SANWOLF TECH" text, `src/assets/brand/montserrat-500-sanwolf.woff2` |
+
 ## Vehicles (Sketchfab, CC BY 4.0)
 
 | Model | Author | Source | Used for |

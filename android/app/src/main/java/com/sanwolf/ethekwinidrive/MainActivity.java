@@ -49,7 +49,14 @@ public class MainActivity extends Activity {
         }
     };
 
+    // SANWOLF TECH start-up intro (src/ui/intro.js): not skippable, so the
+    // back button does nothing until it has finished.
+    private volatile long introUntil = 0;
+
     public class Beat {
+        @JavascriptInterface public void intro(int ms) {
+            introUntil = SystemClock.elapsedRealtime() + Math.max(0, Math.min(ms, 5000));
+        }
         @JavascriptInterface public void ping() {
             lastBeat = SystemClock.elapsedRealtime();
             ui.post(() -> { if (frozen != null && frozen.isShowing()) frozen.dismiss(); });
@@ -169,5 +176,11 @@ public class MainActivity extends Activity {
     // Phone locked / app switched: stop the game's timers and drawing too.
     @Override protected void onPause() { web.onPause(); web.pauseTimers(); visible = false; super.onPause(); }
     @Override protected void onResume() { super.onResume(); immersive(); web.resumeTimers(); web.onResume(); lastBeat = 0; visible = true; }
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (SystemClock.elapsedRealtime() < introUntil) return; // intro playing: ignore back
+        super.onBackPressed();
+    }
+
     @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 }

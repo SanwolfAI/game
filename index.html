@@ -15,6 +15,9 @@
     <link rel="stylesheet" href="./src/ui/polish/polish.css" />
     <link rel="stylesheet" href="./src/ui/front/front.css" />
     <link rel="stylesheet" href="./src/ui/rides.css" />
+    <link rel="stylesheet" href="./src/ui/intro.css" />
+    <link rel="preload" as="image" href="./src/assets/brand/sanwolf-wolf.webp" />
+    <link rel="preload" as="font" type="font/woff2" href="./src/assets/brand/montserrat-500-sanwolf.woff2" crossorigin />
     <script src="./src/ui/fit.js" defer></script>
     <script>
       // Start-up shows ONE screen (28 Nov 2026): plain IZK dark blue, the same
@@ -22,6 +25,10 @@
       // the front page draws. The old loading text only shows if the game
       // starts without the front page or fails.
       document.documentElement.classList.add('izk-boot');
+      // SANWOLF TECH start-up intro (src/ui/intro.css + intro.js): every start,
+      // not skippable. Automated test rigs (webdriver) start without it unless
+      // they ask for it with ?intro=1.
+      if (!navigator.webdriver || /[?&]intro=1/.test(location.search)) document.documentElement.classList.add('izk-intro');
     </script>
     <style>
       :root {
@@ -690,6 +697,12 @@
     </script>
   </head>
   <body>
+    <div id="izk-intro" aria-label="SANWOLF TECH">
+      <div class="in-glow"></div>
+      <div class="in-wolf"><img src="./src/assets/brand/sanwolf-wolf.webp" alt="" draggable="false" /><div class="in-sweep"><i></i></div></div>
+      <div class="in-word" aria-hidden="true"><b style="--i:0">S</b><b style="--i:1">A</b><b style="--i:2">N</b><b style="--i:3">W</b><b style="--i:4">O<span class="in-bee" aria-hidden="true"><span><img src="./src/assets/brand/beehive-bee.webp" alt="" draggable="false" /></span></span></b><b style="--i:5">L</b><b style="--i:6">F</b><span class="sp"></span><b style="--i:7">T</b><b style="--i:8">E</b><b style="--i:9">C</b><b style="--i:10">H</b></div>
+    </div>
+    <script src="./src/ui/intro.js"></script>
     <svg id="ico-sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
       <!-- HUD icons: Lucide (ISC, lucide.dev) and our own drawings; see src/assets/hd/CREDITS.txt -->
       <symbol id="i-seat" viewBox="0 0 24 24"><path d="M7 3.5c1.2 0 2 .8 2.2 2l1.3 8.5h6.2a1.8 1.8 0 0 1 0 3.6H9.2a2 2 0 0 1-2-1.7L5.6 6.2C5.4 4.7 6 3.5 7 3.5z" /><path d="M8 20.5h9" /><path d="M14.5 17.6v2.9" /></symbol>
