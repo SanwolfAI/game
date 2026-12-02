@@ -296,10 +296,14 @@ export class BigMap {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      for (let i = 0; i < route.pts.length; i++) {
+      // from the car's spot on the line (the part already driven is trimmed),
+      // through every vertex of every road on the way
+      const g = this.gps;
+      const i0 = g.seg + 1;
+      ctx.moveTo(X(g.headX), Y(g.headZ));
+      for (let i = i0; i < route.pts.length; i++) {
         const p = route.pts[i];
-        if (i === 0) ctx.moveTo(X(p[0]), Y(p[1]));
-        else ctx.lineTo(X(p[0]), Y(p[1]));
+        ctx.lineTo(X(p[0]), Y(p[1]));
       }
       ctx.strokeStyle = 'rgba(10,18,26,0.85)';
       ctx.lineWidth = 9;
@@ -307,6 +311,18 @@ export class BigMap {
       ctx.strokeStyle = '#3fa9ff';
       ctx.lineWidth = 5;
       ctx.stroke();
+      // off-road last bit to the pin: dashed
+      const e = route.end;
+      const dd = this.gps.dest;
+      if (e && dd && Math.hypot(dd.x - e[0], dd.z - e[1]) > 4) {
+        ctx.beginPath();
+        ctx.moveTo(X(e[0]), Y(e[1]));
+        ctx.lineTo(X(dd.x), Y(dd.z));
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
     // destination pin
     const d = this.gps.dest;

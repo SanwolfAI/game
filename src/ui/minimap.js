@@ -87,7 +87,9 @@ export function createMinimap(hf, roads) {
   }
 
   let smoothYaw = null;
-  function update(x, z, yaw, dest, route = null) {
+  // gps (optional): its tracked spot on the route, so the line starts at the
+  // car and the part already driven is trimmed away
+  function update(x, z, yaw, dest, route = null, gps = null) {
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     ctx.clearRect(0, 0, size, size);
@@ -119,7 +121,14 @@ export function createMinimap(hf, roads) {
       let started = false;
       const pts = route.pts;
       const lim = VIEW_METERS;
-      for (let i = 0; i < pts.length; i++) {
+      let i0 = 0;
+      if (gps && gps.route === route) {
+        // trimmed: from the car's spot on the line onwards
+        i0 = gps.seg + 1;
+        ctx.moveTo(center + (gps.headX - x) * s, center + (gps.headZ - z) * s);
+        started = true;
+      }
+      for (let i = i0; i < pts.length; i++) {
         const dx = pts[i][0] - x;
         const dz = pts[i][1] - z;
         if (Math.abs(dx) > lim * 4 || Math.abs(dz) > lim * 4) {
@@ -139,6 +148,18 @@ export function createMinimap(hf, roads) {
       ctx.strokeStyle = '#3fa9ff';
       ctx.lineWidth = 8.5;
       ctx.stroke();
+      // last few metres off the road to the pin: dashed, not part of the drive
+      const e = route.end;
+      if (e && dest && Math.hypot(dest.x - e[0], dest.z - e[1]) > 4) {
+        ctx.beginPath();
+        ctx.moveTo(center + (e[0] - x) * s, center + (e[1] - z) * s);
+        ctx.lineTo(center + (dest.x - x) * s, center + (dest.z - z) * s);
+        ctx.setLineDash([4, 5]);
+        ctx.strokeStyle = '#3fa9ff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
     if (dest) {

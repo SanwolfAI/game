@@ -541,6 +541,9 @@ void main(){
   const minimap = createMinimap(hf, roads);
   const gps = new GPS();
   gps.router = new Router(roads);
+  gps.router.ensure(); // road graph for the GPS now, while loading (not on the first map tap)
+  // missed a turn: a new route from here (one toast at a time, see hud.toast)
+  gps.onReroute = () => hud.toast('Rerouting…', 1.6);
   const bigmap = new BigMap({
     hf,
     roads,
@@ -549,7 +552,7 @@ void main(){
     onDestination: (x, z, name) => {
       gps.setDestination(x, z, name);
       const e = entity();
-      gps.update(e.x, e.z, e.yaw);
+      gps.update(e.x, e.z, e.yaw, 1 / 60, Number.isFinite(e.y) ? e.y : null, e.surfRoad || null);
       hud.toast(gps.route ? `Route set: ${name}` : `Destination set: ${name}`, 2);
     }
   });
@@ -1780,7 +1783,7 @@ void main(){
     cameraReady = true;
     camSnap = false;
 
-    const arrival = gps.update(ent.x, ent.z, ent.yaw);
+    const arrival = gps.update(ent.x, ent.z, ent.yaw, dt, Number.isFinite(ent.y) ? ent.y : null, ent.surfRoad || null);
     if (arrival && !(fares && fares.onArrive(arrival))) hud.toast(`Arrived at ${arrival.name}`, 3);
     if (fares) {
       if (fares.licence) fares.licence.passenger = riding(); // no school desks from a taxi window
@@ -1829,7 +1832,7 @@ void main(){
     cockpitInfo.clock = hud.clock ? hud.clock.textContent : '';
     hud.update(dt, ent);
     hud.updateDestination(gps);
-    minimap.update(ent.x, ent.z, ent.yaw, gps.dest, gps.route);
+    minimap.update(ent.x, ent.z, ent.yaw, gps.dest, gps.route, gps);
     if (story) story.drawMinimap();
     bigmap.update(dt, ent.x, ent.z, ent.yaw);
 
