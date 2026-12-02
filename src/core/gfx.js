@@ -115,7 +115,9 @@ function baseDpr() {
 }
 export function pxScale() {
   const L = lim();
-  return scaleLive == null ? Math.min(L.max, startScale == null ? L.start : Math.max(L.soft, Math.min(L.start, startScale))) : scaleLive;
+  // the start never draws fewer than 1 pixel per CSS pixel (the old budget look)
+  const st = startScale == null ? L.start : Math.max(L.soft, Math.min(L.start, Math.max(startScale, 1 / baseDpr())));
+  return scaleLive == null ? Math.min(L.max, st) : scaleLive;
 }
 export function nativePx() {
   if (pxFixed) return pxFixed;
