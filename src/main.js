@@ -50,7 +50,7 @@ import { Water } from './world/water.js';
 import { LandmarkLayer, CATS as LM_CATS } from './world/landmarkLayer.js';
 import { Grounds } from './world/grounds.js';
 import { SHADOW, blobMaterial } from './world/blobShadow.js';
-import { GFX, nativePx, setLivePx, pxStartCap, MIN_PX } from './core/gfx.js';
+import { GFX, nativePx, pxScale, setPxScale, pictureLimits, takePictureDirty } from './core/gfx.js';
 import { mirrorFrame } from './core/mirrorCache.js';
 import { Kasi } from './world/kasi.js';
 import { OsmDetail } from './world/osmDetail.js';
@@ -290,6 +290,7 @@ async function main() {
   // every texture made from here on gets the GPU's max anisotropy (mipmaps
   // are three's default); textures made earlier get it in sharpenTextures()
   THREE.Texture.DEFAULT_ANISOTROPY = Math.max(THREE.Texture.DEFAULT_ANISOTROPY, renderer.capabilities.getMaxAnisotropy() || 1);
+  if (GFX.powervr) THREE.Texture.DEFAULT_ANISOTROPY = Math.min(THREE.Texture.DEFAULT_ANISOTROPY, 4); // 4x is plenty there (gfx.js)
   // Canvas CSS size == drawing buffer / pixel ratio EXACTLY, so the browser
   // never rescales the frame (no CSS-scaling blur, even at 2.5x / 2.75x).
   // (three's size is set to buffer/pr + a hair, so its floor() for the buffer
@@ -1474,8 +1475,8 @@ void main(){
     fogRange = r;
   };
   // ---- HD mode: invisible performance safety (no menu, no toasts) -------
-  // FULL SHARPNESS never changes: native pixel ratio, HD textures with
-  // mipmaps + max anisotropy, and the sharpen/FXAA pass all stay, always.
+  // HD textures with mipmaps + anisotropy and the sharpen/FXAA pass stay,
+  // always; drawing resolution follows Settings > Picture (dynamic, above).
   // Slow frames trim, in this order: draw distance, shadows, people/traffic
   // density, grass tufts + tree density, mirror update rate, then (last
   // resort) all of those harder. Headroom restores in reverse.
@@ -1503,11 +1504,34 @@ void main(){
   };
   const GFX_SLOW = 0.02; // 50 fps
   const GFX_FAST = 0.0175; // ~57 fps
+  // Dynamic resolution (Settings > Picture, 2 Dec 2026): under ~28 fps for a
+  // 3 s window the drawing scale steps down a little (to the setting's soft
+  // floor); with headroom (over ~36 fps) it steps back up to its max.
+  // Below the soft floor only after every cheaper saving is used up.
+  const DR_SLOW = 1 / 28;
+  const DR_UP = 1 / 36;
+  const DR_STEP = 0.05;
+  const setScale = (v) => {
+    setPxScale(v);
+    onResize();
+  };
   function gfxAdapt(avg) {
     const now = performance.now();
     const rg = roads.range;
     keepNative();
     if (sharp.target && !sharp.enabled && !sharp.debugOff) sharp.enabled = true; // never off
+    const lim = pictureLimits();
+    const sc = pxScale();
+    if (avg > DR_SLOW && sc > lim.soft + E) {
+      if (now - gfxStats.lastUp < 7000) gfxStats.upBlock = now + 30000;
+      setScale(Math.max(lim.soft, sc - DR_STEP));
+      return;
+    }
+    if (avg < DR_UP && sc < lim.max - E && now > gfxStats.upBlock) {
+      gfxStats.lastUp = now;
+      setScale(Math.min(lim.max, sc + DR_STEP));
+      return;
+    }
     // Target 60 fps (28 Nov 2026, Sandile). Trim when frames average
     // slower than ~50 fps (20 ms); restore when faster than ~57 fps (17.5 ms),
     // which a phone locked to 60 Hz reaches at 16.7 ms. 50-57 fps holds steady.
@@ -1528,18 +1552,13 @@ void main(){
       else if (tuftD() > E) setTufts(0);
       else if (treeD() > 0.4 + E) setTrees(0.4);
       else if (mirE() < 5) setMir(5);
-      // very last resort (29 Nov 2026, weak PowerVR phones): a lower drawing
-      // resolution, the browser stretches it to the screen
-      else if (nativePx() > MIN_PX + E) {
-        setLivePx(nativePx() - 0.1);
-        onResize();
-      } else gfxStats.steps--;
+      // very last resort, only while really slow (under ~28 fps): drawing
+      // scale below the Picture setting's soft floor, down to its floor
+      else if (avg > DR_SLOW && sc > lim.floor + E) setScale(Math.max(lim.floor, sc - DR_STEP));
+      else gfxStats.steps--;
     } else if (avg < GFX_FAST && now > gfxStats.upBlock) {
       gfxStats.lastUp = now;
-      if (nativePx() < pxStartCap() - E && nativePx() < (devicePixelRatio || 1) - E) {
-        setLivePx(nativePx() + 0.1); // resolution was cut last: it comes back first
-        onResize();
-      } else if (mirE() > 3) setMir(3);
+      if (mirE() > 3) setMir(3);
       else if (treeD() < 0.6 - E) setTrees(0.6);
       else if (tuftD() < 0.3 - E) setTufts(0.3);
       else if (trafD() < 0.5 - E) setTraf(0.5);
@@ -1591,6 +1610,7 @@ void main(){
       } catch {}
     }
     if (paused) return; // nothing moves or draws; the last frame stays on screen
+    if (takePictureDirty()) onResize(); // Settings > Picture changed (resize only while drawing)
     if (seatHold) {
       // seat overlay: the world holds still; only the view redraws as the seat moves
       if (seatDirty) {
@@ -1895,7 +1915,7 @@ void main(){
   realLandmarks.update(camera.position.x, camera.position.z);
   cameraReady = true;
   // Small debug handle for automated checks / console tinkering.
-  window.__izk = { shelters, publicPlaces, mallInteriors, tufts, gfx: { GFX, stats: gfxStats, state: () => ({ setting: GFX.setting, safety: caps.safety, rescued: GFX.rescued, detected: GFX.detected, signals: GFX.signals, px: renderer.getPixelRatio(), native: nativePx(), buffer: [renderer.domElement.width, renderer.domElement.height], css: [renderer.domElement.style.width, renderer.domElement.style.height], range: roads.range, blobs: blobMat.visible, humans: humanCap(), tufts: tuftD(), traffic: trafD(), trees: treeD(), mirrorEvery: mirE(), hd: caps.hd, normals: caps.normals, aniso: caps.aniso, sharp: sharp.enabled, ms: gfxStats.ms, steps: gfxStats.steps }) }, busStations, learners, fares, kasi, osmDetail, trains, harbour, grounds, THREE, scene, camera, renderer, vehicle, roads, hf, gameClock, weather, traffic, streetLife, buildings, city, props, dirSigns, streetSigns, gps, bigmap, medians, water, realLandmarks };
+  window.__izk = { shelters, publicPlaces, mallInteriors, tufts, gfx: { GFX, stats: gfxStats, state: () => ({ setting: GFX.setting, safety: caps.safety, rescued: GFX.rescued, detected: GFX.detected, signals: GFX.signals, px: renderer.getPixelRatio(), native: nativePx(), scale: pxScale(), picture: pictureLimits(), buffer: [renderer.domElement.width, renderer.domElement.height], css: [renderer.domElement.style.width, renderer.domElement.style.height], range: roads.range, blobs: blobMat.visible, humans: humanCap(), tufts: tuftD(), traffic: trafD(), trees: treeD(), mirrorEvery: mirE(), hd: caps.hd, normals: caps.normals, aniso: caps.aniso, sharp: sharp.enabled, ms: gfxStats.ms, steps: gfxStats.steps }) }, busStations, learners, fares, kasi, osmDetail, trains, harbour, grounds, THREE, scene, camera, renderer, vehicle, roads, hf, gameClock, weather, traffic, streetLife, buildings, city, props, dirSigns, streetSigns, gps, bigmap, medians, water, realLandmarks };
   // test hooks: player on foot, street life now (no slow-frame watchdog)
   window.__izk.player = player;
   window.__izk.story = story ? story.api : null; // story mode hook for other agents (src/story/story.js)
