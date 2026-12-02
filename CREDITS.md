@@ -74,3 +74,11 @@ and `scripts/build-engine-sound.py`. Tyre / road noise and rain hiss are made in
 ## Map data
 
 © OpenStreetMap contributors (ODbL).
+
+Township sections (KwaMashu K Section, Umlazi AA, Ntuzuma G ...): Statistics South Africa,
+Census 2011 sub-place boundaries (via census2011.adrianfrith.com), simplified into
+`src/data/sections.json` by `scripts/fetch-sections.py`. OpenStreetMap has no section data
+for these townships.
+
+Old (pre-2008) street names: eThekwini Municipality street renaming list (2007-2008),
+curated in `src/world/renamedStreets.js`; an OpenStreetMap `old_name` tag always wins.

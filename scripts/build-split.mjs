@@ -12,6 +12,7 @@
 //   src/data/durban-shelters.json   bus shelters (x/z)
 //   src/game/models.js              built-in car stats (parsed as text, no THREE needed)
 //   scripts/data/vehicle-catalog-pr1.js  268-entry SA car catalogue
+//   src/data/sections.json          township sections (KwaMashu K, Umlazi AA...), scripts/fetch-sections.py
 //
 // Writes:
 //   src/data/world/index.json       townships: id, name, bbox, centre, neighbours, files
@@ -320,6 +321,27 @@ for (let a = 0; a < T.length; a++) {
   }
 }
 
+// ------------------------------------------------------------------ sections
+// Township sections (Census 2011 sub-places, see scripts/fetch-sections.py)
+// go to the township whose centre is nearest their own centre. Only townships
+// that have sections get the extra `sections` key.
+const secByT = T.map(() => []);
+if (fs.existsSync(path.join(DATA, 'sections.json'))) {
+  for (const sc of readJson('sections.json').sections) {
+    const [x, z] = toXZ(sc.c[0], sc.c[1]);
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i < T.length; i++) {
+      const d = (T[i].x - x) ** 2 + (T[i].z - z) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    secByT[best].push(sc);
+  }
+}
+
 // ------------------------------------------------------------------ write townships
 const FILE = (id) => `townships/${id}.json`;
 const index = [];
@@ -338,6 +360,7 @@ for (let i = 0; i < T.length; i++) {
     places: t.places,
     pois: t.pois
   };
+  if (secByT[i].length) out.sections = secByT[i];
   writeJson(FILE(t.id), out);
   const [lonA, latA] = toLonLat(b.minX, b.maxZ);
   const [lonB, latB] = toLonLat(b.maxX, b.minZ);

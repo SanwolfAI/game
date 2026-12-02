@@ -12,6 +12,8 @@ import { Buildings } from './world/buildings.js';
 import { Props } from './world/props.js';
 import { RoadStuds } from './world/roadStuds.js';
 import { DirSigns } from './world/dirSigns.js';
+import { StreetSigns } from './world/streetSigns.js';
+import { configureSections } from './core/sections.js';
 import { WORLD } from './world/worldLight.js';
 import { buildLandmarks, MABHIDA } from './world/landmarks.js';
 import { Vehicle } from './game/vehicle.js';
@@ -172,6 +174,8 @@ async function main() {
   if (!res.ok) throw new Error(`Could not load map data (HTTP ${res.status})`);
   const data = await res.json();
   configurePlaces(data.places);
+  // township sections for the road badge (KwaMashu · K Section); small, not awaited
+  fetch('./src/data/sections.json').then((r) => (r.ok ? r.json() : null)).then((d) => d && configureSections(d)).catch(() => {});
   setLoad(18, 'Projecting coastline…');
   await nextFrame();
 
@@ -386,6 +390,8 @@ void main(){
   scene.add(tufts.group);
   const dirSigns = new DirSigns({ roads, features: featData?.features });
   scene.add(dirSigns.group);
+  const streetSigns = new StreetSigns({ roads }); // name blades at junction corners + "next road" hint
+  scene.add(streetSigns.group);
   const medians = new Medians(roads);
   scene.add(medians.group);
   const water = new Water(waterData, hf);
@@ -537,6 +543,7 @@ void main(){
 
 
   const hud = new HUD();
+  hud.streetSigns = streetSigns;
   input.gearListeners.push((g) => hud.toast(g === 'D' ? 'Drive' : g === 'R' ? 'Reverse' : 'Neutral', 0.9));
   const minimap = createMinimap(hf, roads);
   const gps = new GPS();
@@ -1022,6 +1029,7 @@ void main(){
     renderer.toneMappingExposure = 0.82 + solar.day * 0.3;
 
     WORLD.night.value = Math.min(1, solar.night * 1.2 + solar.golden * 0.25);
+    streetSigns.setNight(WORLD.night.value);
     WORLD.day.value = solar.day;
     WORLD.time.value = performance.now() / 1000;
     if (terrain.ocean.material.uniforms) terrain.ocean.material.uniforms.uSunDir.value.copy(sunDir);
@@ -1815,6 +1823,7 @@ void main(){
     studs.update(dt, ent.x, ent.z);
     tufts.update(camera.position.x, camera.position.z);
     dirSigns.update(camera.position.x, camera.position.z);
+    streetSigns.update(dt, camera.position.x, camera.position.z);
     water.update(dt);
     realLandmarks.update(camera.position.x, camera.position.z);
     if (streetLifeOn) streetLife.update(wdt, ent.x, ent.z, now.getHours() + now.getMinutes() / 60, inVehicle ? vehicle : null, traffic.onCrash); // walkers move in a line: one call is fine at x4
@@ -1850,10 +1859,12 @@ void main(){
       const onRoad = ent.surfRoad && ent.surfRoad.name ? ent.surfRoad : near && near.dist < near.road.width / 2 + 3 ? near.road : null;
       if (onRoad && onRoad.name && onRoad.name !== lastRoad) {
         lastRoad = onRoad.name;
-        hud.setStreet(onRoad.name); // permanent label; keeps the last name off-road
+        hud.setStreet(onRoad.name, onRoad); // permanent label; keeps the last name off-road
         bigmap.street = onRoad.name;
         bigmap.dirty = true;
       }
+      // "next road" hint: the junction ahead on this road within 100 m
+      hud.setNext(inVehicle && onRoad ? streetSigns.nextJunction(ent.x, ent.z, Math.sin(ent.yaw), Math.cos(ent.yaw), onRoad, 100) : null);
     }
     if (roadToastCooldown > 0) roadToastCooldown -= dt;
 
@@ -1884,7 +1895,7 @@ void main(){
   realLandmarks.update(camera.position.x, camera.position.z);
   cameraReady = true;
   // Small debug handle for automated checks / console tinkering.
-  window.__izk = { shelters, publicPlaces, mallInteriors, tufts, gfx: { GFX, stats: gfxStats, state: () => ({ setting: GFX.setting, safety: caps.safety, rescued: GFX.rescued, detected: GFX.detected, signals: GFX.signals, px: renderer.getPixelRatio(), native: nativePx(), buffer: [renderer.domElement.width, renderer.domElement.height], css: [renderer.domElement.style.width, renderer.domElement.style.height], range: roads.range, blobs: blobMat.visible, humans: humanCap(), tufts: tuftD(), traffic: trafD(), trees: treeD(), mirrorEvery: mirE(), hd: caps.hd, normals: caps.normals, aniso: caps.aniso, sharp: sharp.enabled, ms: gfxStats.ms, steps: gfxStats.steps }) }, busStations, learners, fares, kasi, osmDetail, trains, harbour, grounds, THREE, scene, camera, renderer, vehicle, roads, hf, gameClock, weather, traffic, streetLife, buildings, city, props, dirSigns, gps, bigmap, medians, water, realLandmarks };
+  window.__izk = { shelters, publicPlaces, mallInteriors, tufts, gfx: { GFX, stats: gfxStats, state: () => ({ setting: GFX.setting, safety: caps.safety, rescued: GFX.rescued, detected: GFX.detected, signals: GFX.signals, px: renderer.getPixelRatio(), native: nativePx(), buffer: [renderer.domElement.width, renderer.domElement.height], css: [renderer.domElement.style.width, renderer.domElement.style.height], range: roads.range, blobs: blobMat.visible, humans: humanCap(), tufts: tuftD(), traffic: trafD(), trees: treeD(), mirrorEvery: mirE(), hd: caps.hd, normals: caps.normals, aniso: caps.aniso, sharp: sharp.enabled, ms: gfxStats.ms, steps: gfxStats.steps }) }, busStations, learners, fares, kasi, osmDetail, trains, harbour, grounds, THREE, scene, camera, renderer, vehicle, roads, hf, gameClock, weather, traffic, streetLife, buildings, city, props, dirSigns, streetSigns, gps, bigmap, medians, water, realLandmarks };
   // test hooks: player on foot, street life now (no slow-frame watchdog)
   window.__izk.player = player;
   window.__izk.story = story ? story.api : null; // story mode hook for other agents (src/story/story.js)
