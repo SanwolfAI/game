@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { upgradeRoadMats } from './hdTextures.js';
 import { clamp } from '../core/utils.js';
 import { toXZ } from '../core/geo.js';
+import { curatedOldName } from './renamedStreets.js';
 import { bridgeRun, bridgeSupports } from './bridges.js';
 
 // ---------------------------------------------------------------------------
@@ -192,12 +193,14 @@ export class RoadNetwork {
       if (!oneway) shoulder = spec.shoulderR * 2 + (spec.rank >= 8 ? spec.shoulderL : 0);
       // Gameplay floor: keep narrow OSM ways drivable (car is ~1.8 m wide).
       const width = spec.lane ? Math.max(3.6, lanes * spec.laneW + shoulder) : Math.max(lanes * spec.laneW + shoulder, oneway ? 4.4 : 6.2);
+      // old name: OSM old_name first, else the curated eThekwini renamings
+      const on = r.on || (r.n ? curatedOldName(r.n, r.p[0][0], r.p[0][1]) : '');
       this.roads.push({
         id: r.id,
         cls: r.h,
-        name: r.on && r.n ? `${r.n} (${r.on})` : (r.n || ''),
+        name: on && r.n ? `${r.n} (${on})` : (r.n || ''),
         newName: r.n || '',
-        oldName: r.on || '',
+        oldName: on || '',
         ref: r.r || '',
         oneway,
         bridge: !!r.b,

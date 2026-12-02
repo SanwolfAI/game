@@ -1,4 +1,6 @@
 import { placeAt, toLonLat } from '../core/geo.js';
+import { sectionAt } from '../core/sections.js';
+import { displayName, shortName } from '../core/junctionExits.js';
 import { formatDurbanDate, formatDurbanTime } from '../core/time.js';
 import { formatDistance } from '../game/gps.js';
 
@@ -41,11 +43,57 @@ export class HUD {
     this.lastSpeed = -1;
   }
 
-  setStreet(name) {
-    if (this.street && name) {
-      this.street.textContent = name;
-      this.street.title = name;
+  // Road badge: the new name on the main line, the old (pre-2008) name under
+  // it smaller and grey. Never cut: long names wrap and get a smaller font.
+  setStreet(name, road = null) {
+    if (!this.street || !name) return;
+    const main = displayName(road && road.newName ? road.newName : name);
+    const old = road && road.newName && road.oldName ? displayName(road.oldName) : '';
+    this.street.textContent = '';
+    this.street.append(main);
+    if (old) {
+      const o = document.createElement('span');
+      o.className = 'st-old';
+      o.textContent = `(${old})`;
+      this.street.append(o);
     }
+    this.street.classList.toggle('long', main.length > 20 && main.length <= 28);
+    this.street.classList.toggle('vlong', main.length > 28);
+    this.street.title = old ? `${main} (${old})` : main;
+  }
+
+  // "Next: <- Joe Slovo St (Field St) ->" for the junction ahead; null hides it.
+  // next = { dist, parts: [{ dir: 'left'|'ahead'|'right'|'both', name, old }] }
+  setNext(next) {
+    if (!this.nextEl) this.nextEl = document.getElementById('next-road');
+    const el = this.nextEl;
+    if (!el) return;
+    const key = next ? next.parts.map((p) => p.dir + p.name + p.old).join('|') : '';
+    if (key === this._nextKey) return;
+    this._nextKey = key;
+    if (!next) {
+      el.classList.remove('show');
+      el.textContent = '';
+      return;
+    }
+    el.textContent = '';
+    const span = (cls, txt) => {
+      const s = document.createElement('span');
+      s.className = cls;
+      s.textContent = txt;
+      return s;
+    };
+    el.append(span('nr-lbl', 'Next:'));
+    next.parts.forEach((p, i) => {
+      if (i) el.append(span('nr-sep', '·'));
+      const pre = p.dir === 'left' ? '← ' : p.dir === 'both' ? '↔ ' : '';
+      const post = p.dir === 'right' ? ' →' : p.dir === 'ahead' ? ' ↑' : '';
+      if (pre) el.append(span('nr-arr', pre));
+      el.append(shortName(p.name));
+      if (p.old) el.append(' ', span('nr-old', `(${shortName(p.old)})`));
+      if (post) el.append(span('nr-arr', post));
+    });
+    el.classList.add('show');
   }
 
   updateGear(g) {
@@ -128,11 +176,18 @@ export class HUD {
       this.lastSpeed = speed;
     }
 
-    const place = placeAt(vehicle.x, vehicle.z);
+    // area line: the township section when inside one ("KwaMashu · K
+    // Section"), else the place; sections are looked up twice a second
+    this.secAcc = (this.secAcc || 0) + 1;
+    if (this.secAcc >= 6 || this.sec === undefined) {
+      this.secAcc = 0;
+      this.sec = sectionAt(vehicle.x, vehicle.z);
+    }
+    const place = this.sec || placeAt(vehicle.x, vehicle.z);
     if (place !== this.lastPlace) {
       this.lastPlace = place;
-      this.placeName.textContent = place.name;
-      this.placeKind.textContent = KIND_LABEL[place.kind] || 'Area';
+      this.placeName.textContent = place.label || place.name;
+      this.placeKind.textContent = place.label ? 'Township' : KIND_LABEL[place.kind] || 'Area';
     }
 
     const [lon, lat] = toLonLat(vehicle.x, vehicle.z);
