@@ -1,7 +1,7 @@
 // Settings. The in-game pause menu opens a SMALL version (29 Nov 2026, owner):
-// sound on/off, sound volume, engine volume, vibration, steering type, sensitivity and control size /
+// sound on/off, sound volume, engine volume, vibration, Picture, steering type, sensitivity and control size /
 // place only. The front page shows the full screen below:
-// General - sound, volumes, vibration, mirrors, FPS counter, sensitivity,
+// General - sound, volumes, vibration, Picture (Sharp / Balanced / Fast), mirrors, FPS counter, sensitivity,
 // tutorial, safe mode; Controls - steering type (wheel / buttons / tilt),
 // tilt centre and amount, and Edit layout (size + position of each control).
 import { screenShell, esc } from './screens.js';
@@ -11,7 +11,10 @@ import { setControlMode, askTiltPermission, centreTilt, tiltWorking } from '../p
 import { toggleMute, isMuted, getVolume, setVolume } from '../../game/audio.js';
 import { setPerfPref } from '../polish/perfPrefs.js';
 import { resetLayout } from './layout.js';
+import { getPicture, setPicture } from '../../core/gfx.js';
 
+// Picture: drawing resolution (src/core/gfx.js, own key izk.picture.v1)
+const PIC_NOTE = 'how crisp the 3D view is';
 const SENS_KEY = 'izk-steer-sens'; // same key main.js and the pause menu use
 
 function sens() {
@@ -52,6 +55,7 @@ export function settingsScreen({ go, onTutorial }) {
       html += row('Sound volume', range('all', getVolume('all')));
       html += row('Engine volume', range('engine', getVolume('engine')), 'engines and road noise');
       html += row('Vibration', seg('haptics', [['on', 'On'], ['off', 'Off']], p.haptics ? 'on' : 'off'));
+      html += row('Picture', seg('picture', [['sharp', 'Sharp', 'full detail'], ['balanced', 'Balanced', 'auto'], ['fast', 'Fast', 'smoother']], getPicture()), PIC_NOTE);
       html += row('Steering', seg('controls', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], p.controls));
       if (p.controls === 'tilt') html += row('Tilt', '<button class="fp-btn small" data-x="centre">Centre</button>');
       html += row('Steering sensitivity', `<div class="fp-step" data-step="sens"><button data-d="-0.1">−</button><b>${sens().toFixed(1)}×</b><button data-d="0.1">+</button></div>`);
@@ -66,6 +70,7 @@ export function settingsScreen({ go, onTutorial }) {
       html += row('Sound volume', range('all', getVolume('all')));
       html += row('Engine volume', range('engine', getVolume('engine')), 'engines and road noise');
       html += row('Vibration', seg('haptics', [['on', 'On'], ['off', 'Off']], p.haptics ? 'on' : 'off'));
+      html += row('Picture', seg('picture', [['sharp', 'Sharp', 'full detail'], ['balanced', 'Balanced', 'auto'], ['fast', 'Fast', 'smoother']], getPicture()), PIC_NOTE);
       html += row('Mirrors', seg('mirrors', [['on', 'On'], ['off', 'Off', 'faster']], p.mirrors === false ? 'off' : 'on'));
       html += row('FPS counter', seg('fps', [['on', 'On'], ['off', 'Off']], p.fps ? 'on' : 'off'));
       html += row('Learn to drive', '<button class="fp-btn small ghost" data-x="tut">Show the tutorial again</button>');
@@ -103,6 +108,8 @@ export function settingsScreen({ go, onTutorial }) {
           } else if (name === 'haptics') {
             setPref('haptics', v === 'on');
             if (v === 'on') buzz(30, 0);
+          } else if (name === 'picture') {
+            setPicture(v);
           } else if (name === 'mirrors' || name === 'fps') {
             setPerfPref(name, v === 'on');
           } else if (name === 'sound') {

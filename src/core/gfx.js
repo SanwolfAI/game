@@ -1,4 +1,5 @@
-// Graphics: ONE look, "HD", on every phone. There is no graphics menu.
+// Graphics: ONE look, "HD", on every phone. The only graphics choice is
+// Settings > Picture (Sharp / Balanced / Fast, 2 Dec 2026): drawing resolution.
 //
 // BUDGET PHONES (owner-approved change, 28 Nov 2026, replaces the PR #8
 // "never lower pixels" rule for budget phones ONLY): the game was a slideshow
@@ -78,31 +79,73 @@ export function detectSafety(mobile) {
 // when a window moves between screens or the page is zoomed.
 export const PX_CAP = 3;
 export const BUDGET_PX_CAP = 1.5;
-// 29 Nov 2026 (owner, Hisense E32 Pro = PowerVR GE8322, 8 fps + freeze):
-// budget phones draw at 1 drawing pixel per CSS pixel at most, and a
-// PowerVR GPU (the slowest family) at 0.75 of that; the browser stretches the
-// picture to the screen (the sharpen/FXAA pass keeps edges clean). main.js's
-// auto-tune may go down to 0.6 when everything else is already trimmed, and
-// back up again with headroom.
-export const MOBILE_BUDGET_PX = 1;
-// 29 Nov 2026 (debug pass, owner on the Hisense: "the whole picture is
-// fuzzy"): 0.75 was too soft once the freeze was fixed. PowerVR now starts
-// at the same 1 drawing pixel per CSS pixel as other budget phones; the
-// auto-tune still lowers it (to MIN_PX) only when the frame rate really falls.
-export const POWERVR_PX = 1;
-export const MIN_PX = 0.6;
+// 2 Dec 2026 (owner on the Hisense E32 Pro: "the whole game is too
+// fuzzy/blurry"). The perf fix drew budget / PowerVR phones at 1 drawing
+// pixel per CSS pixel: on a 2x screen (1600x720) that is an 800x360 picture
+// stretched to the screen. Budget phones now draw up to 2 pixels per CSS
+// pixel (native on a 720p phone) and the PICTURE setting below scales that,
+// with dynamic resolution in main.js (gfxAdapt) instead of a fixed low scale.
+export const MOBILE_BUDGET_PX = 2;
+export const MIN_PX = 0.5; // absolute floor of the drawing pixel ratio
+// Picture setting (Settings > Picture), saved under its own key. Scales are
+// a share of the native ratio above: max = highest it climbs to, start =
+// first frame, soft = how low dynamic resolution goes on its own when frames
+// fall under ~28 fps, floor = lowest, only after every cheaper saving
+// (draw distance, people, traffic, grass, trees, mirrors) is used up.
+export const PICTURE_KEY = 'izk.picture.v1';
+export const PICTURES = {
+  sharp: { max: 1, start: 1, soft: 1, floor: 1 }, // always native, never lowered
+  balanced: { max: 1, start: 1, soft: 0.8, floor: 0.67 }, // sharp + dynamic
+  fast: { max: 0.75, start: 0.75, soft: 0.6, floor: 0.5 } // old budget look at worst
+};
+let picture = 'balanced';
+try {
+  const v = localStorage.getItem(PICTURE_KEY);
+  if (v && PICTURES[v]) picture = v;
+} catch {}
 let pxCap = PX_CAP; // lowered below on budget phones
-let pxLive = Infinity; // auto-tune's own cap (main.js gfxAdapt), never above pxCap
-export function nativePx() {
+let pxFixed = 0; // ?px= test override: one fixed ratio, no dynamic resolution
+let scaleLive = null; // dynamic resolution's current scale (null = the start)
+let startScale = null; // per-phone start (PowerVR / after a freeze), set below
+let pictureDirty = false;
+const lim = () => PICTURES[picture];
+function baseDpr() {
   const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
-  return Math.max(MIN_PX, Math.min(pxCap, pxLive, dpr));
+  return Math.min(pxCap, dpr);
 }
-export function pxStartCap() {
-  return pxCap;
+export function pxScale() {
+  const L = lim();
+  return scaleLive == null ? Math.min(L.max, startScale == null ? L.start : Math.max(L.soft, Math.min(L.start, startScale))) : scaleLive;
 }
-// auto-tune: lower / raise the drawing resolution (null = back to the start cap)
-export function setLivePx(v) {
-  pxLive = v == null ? Infinity : Math.max(MIN_PX, Math.min(pxCap, v));
+export function nativePx() {
+  if (pxFixed) return pxFixed;
+  return Math.max(MIN_PX, baseDpr() * pxScale());
+}
+// dynamic resolution (main.js gfxAdapt): set the scale, kept inside the
+// Picture setting's floor..max
+export function setPxScale(s) {
+  const L = lim();
+  scaleLive = Math.max(L.floor, Math.min(L.max, s));
+}
+export function pictureLimits() {
+  return pxFixed ? { max: 1, start: 1, soft: 1, floor: 1 } : lim();
+}
+export function getPicture() {
+  return picture;
+}
+export function setPicture(v) {
+  if (!PICTURES[v]) return;
+  picture = v;
+  scaleLive = null;
+  pictureDirty = true; // main.js resizes the canvas on the next drawn frame
+  try {
+    localStorage.setItem(PICTURE_KEY, v);
+  } catch {}
+}
+export function takePictureDirty() {
+  const d = pictureDirty;
+  pictureDirty = false;
+  return d;
 }
 
 // The HD look plus the safety budget for a level (0..3; 3 = budget phone
@@ -160,11 +203,17 @@ if (budgetQ === '1') level = Math.max(2, level);
 else if (budgetQ === '0') level = Math.min(1, level);
 const POWERVR = /PowerVR|GE83\d\d|Rogue/i.test(det.signals.gpu || '');
 if (level >= 2) pxCap = MOBILE_UA ? MOBILE_BUDGET_PX : BUDGET_PX_CAP;
-if (MOBILE_UA && POWERVR) pxCap = Math.min(pxCap, POWERVR_PX);
-// ?px=0.75 forces a drawing scale (perf tests)
+// PowerVR (the slowest family) and a budget phone after a freeze begin a little
+// under native (0.85: still sharp); dynamic resolution climbs to native when
+// the frame rate has room
+if ((MOBILE_UA && POWERVR) || (rescued && level >= 2)) startScale = 0.85;
+// PowerVR: 4x anisotropic filtering is plenty on roads / ground and cheaper
+// than the GPU's 16x max
+if (MOBILE_UA && POWERVR) maxAniso = Math.min(maxAniso, 4);
+// ?px=0.75 forces one fixed drawing pixel ratio (perf tests / screenshots)
 try {
   const q = Number(new URLSearchParams(location.search).get('px'));
-  if (q > 0) pxCap = Math.max(MIN_PX, Math.min(PX_CAP, q));
+  if (q > 0) pxFixed = Math.max(MIN_PX, Math.min(PX_CAP, q));
 } catch {}
 export const GFX = {
   setting: 'hd',
@@ -177,7 +226,7 @@ export const GFX = {
   // keeps street life; main.js still restores with headroom
   // (debug pass, 30 Nov 2026: 7 fps in the driver view in KwaMashu) the
   // three car mirrors take turns redrawing every 6th frame instead of every 3rd
-  caps: MOBILE_UA && POWERVR ? { ...hdCaps(3), streetLife: true, mirrorEvery: 6 } : hdCaps(level),
+  caps: MOBILE_UA && POWERVR ? { ...hdCaps(3), streetLife: true, mirrorEvery: 6, aniso: 4 } : hdCaps(level),
   budget: level >= 2,
   powervr: POWERVR,
   // live safety values read by other modules each frame (main.js sets them)
