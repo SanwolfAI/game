@@ -6,7 +6,8 @@
 // time runs out" in free drive, with crashes counted against the level's
 // fault limit. Distances, time limits, star times, fault limits and rewards
 // come from the level data, so stars and unlocking already work as they will.
-import { popup, esc } from './screens.js';
+import { popup, esc, ico } from './screens.js';
+import { setJobInfo } from '../jobinfo.js';
 import { haptic } from '../polish/haptics.js';
 import { setStars, addCash, rand, state } from './store.js';
 import { MISSIONS, TESTING, missionData } from './data.js';
@@ -64,8 +65,19 @@ export class Runner {
     this.chip = document.createElement('div');
     this.chip.id = 'izk-run';
     this.chip.style.display = 'none';
-    this.chip.innerHTML = '<div class="r-t"></div><div class="r-bar"><i></i></div><div class="r-n"><span class="r-d"></span><span class="r-time"></span><span class="r-f"></span></div><button class="r-x" aria-label="Quit level">✕</button>';
+    // compact one-line pill (1 Dec 2026): icon · distance to go · time left ·
+    // crashes, a thin progress line, and quit. The full level text is on the
+    // level card before you start and in the pause menu.
+    this.chip.innerHTML = '<span class="r-i"></span><span class="r-d"></span><span class="r-time"></span><span class="r-f"></span><button class="r-x" aria-label="Quit level">✕</button><i class="r-bar"></i>';
     document.body.appendChild(this.chip);
+    this.el = {
+      i: this.chip.querySelector('.r-i'),
+      d: this.chip.querySelector('.r-d'),
+      t: this.chip.querySelector('.r-time'),
+      f: this.chip.querySelector('.r-f'),
+      bar: this.chip.querySelector('.r-bar')
+    };
+    this.shown = {};
     this.chip.querySelector('.r-x').addEventListener('click', () => {
       haptic.tap();
       if (this.run) this.end(false, 'You quit the level.');
@@ -95,7 +107,9 @@ export class Runner {
       console.warn('[IZK] mission car', err);
     }
     this.run = { missionId, n, L, o, title: (m.id === 'testing' ? 'Testing Ground' : m.short) + ' · Level ' + n, t: 0, dist: 0, crashes: 0, px: z.vehicle.x, pz: z.vehicle.z, done: false };
-    this.chip.querySelector('.r-t').textContent = this.run.title + ': ' + o.text;
+    this.el.i.innerHTML = ico(m.icon, 'fp-ico');
+    this.shown = {};
+    setJobInfo({ kicker: 'Jobs · Level ' + n, title: m.id === 'testing' ? 'Testing Ground' : m.short, text: o.text, color: '#ffcf5c' });
     this.chip.style.display = '';
     this.draw();
     return true;
@@ -130,17 +144,29 @@ export class Runner {
     if (r.o.faults != null && r.crashes > r.o.faults) this.end(false, 'Too many crashes.');
   }
 
+  // only writes what changed (4x a second at most): no layout thrash
   draw() {
     const r = this.run;
     if (!r) return;
     const left = Math.max(0, r.o.limit - r.t);
-    this.chip.querySelector('.r-bar i').style.width = Math.min(100, (r.dist / r.o.dist) * 100) + '%';
     const togo = Math.max(0, r.o.dist - r.dist);
-    this.chip.querySelector('.r-d').textContent = (togo >= 1000 ? (togo / 1000).toFixed(1) + ' km' : Math.round(togo) + ' m') + ' to go';
-    const tEl = this.chip.querySelector('.r-time');
-    tEl.textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
-    tEl.classList.toggle('low', left < 20);
-    this.chip.querySelector('.r-f').textContent = r.o.faults != null ? `Crashes ${r.crashes}/${r.o.faults}` : '';
+    const sh = this.shown;
+    const put = (k, el, txt, cls, on) => {
+      const key = txt + (on ? '!' : '');
+      if (sh[k] === key) return;
+      sh[k] = key;
+      el.textContent = txt;
+      if (cls) el.classList.toggle(cls, !!on);
+    };
+    put('d', this.el.d, togo >= 1000 ? (togo / 1000).toFixed(1) + ' km' : Math.round(togo / 10) * 10 + ' m');
+    put('t', this.el.t, Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0'), 'low', left < 60);
+    // red at the last allowed crash: one more fails the level
+    put('f', this.el.f, r.o.faults != null ? `crashes ${r.crashes}/${r.o.faults}` : '', 'low', r.o.faults != null && r.crashes >= r.o.faults);
+    const p = Math.round(Math.min(1, r.dist / r.o.dist) * 100);
+    if (sh.p !== p) {
+      sh.p = p;
+      this.el.bar.style.transform = `scaleX(${p / 100})`;
+    }
   }
 
   end(won, why = '') {
@@ -148,6 +174,7 @@ export class Runner {
     if (!r || r.done) return;
     r.done = true;
     this.chip.style.display = 'none';
+    setJobInfo(null);
     let s = 0;
     let pay = 0;
     if (won) {
@@ -186,5 +213,6 @@ export class Runner {
     if (!this.run) return;
     this.run = null;
     this.chip.style.display = 'none';
+    setJobInfo(null);
   }
 }
