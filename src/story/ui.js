@@ -42,7 +42,7 @@ export const icon = (k, cls = '') => `<svg class="sz-ico ${cls}" viewBox="0 0 24
 
 const CSS = `
 /* compact mission pill (1 Dec 2026): one line, icon · distance · time · counters */
-#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 56px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;height:28px;max-width:min(320px,40vw);box-sizing:border-box;padding:0 11px 0 3px;border-radius:14px;background:rgba(10,16,24,.74);color:#f3f5f7;font:700 13px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;pointer-events:none;contain:layout paint}
+#sz-obj{position:fixed;left:50%;top:calc(var(--sat,0px) + 56px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;height:28px;max-width:min(320px,40vw);box-sizing:border-box;padding:0 11px 0 3px;border-radius:14px;background:rgba(10,16,24,.9);color:#f3f5f7;font:700 13px/1 system-ui,sans-serif;white-space:nowrap;overflow:hidden;pointer-events:none;contain:layout paint}
 #sz-obj.show{display:flex}
 #sz-obj .sz-oi{flex:none;width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#111}
 #sz-obj .sz-oi .sz-ico{width:14px;height:14px}
@@ -52,7 +52,7 @@ const CSS = `
 #sz-obj .sz-op.warn,#sz-obj .sz-otm.low{color:#ff5a47}
 #sz-obj .sz-ok:empty,#sz-obj .sz-otm:empty{display:none}
 /* the full instruction: shown once for a few seconds when a step starts, under the pill */
-#sz-objcap{position:fixed;left:50%;top:calc(var(--sat,0px) + 90px);transform:translateX(-50%);z-index:20;display:none;max-width:min(440px,56vw);box-sizing:border-box;padding:5px 11px;border-radius:10px;background:rgba(10,16,24,.7);color:#f3f5f7;font:600 12px/1.3 system-ui,sans-serif;text-align:center;pointer-events:none}
+#sz-objcap{position:fixed;left:50%;top:calc(var(--sat,0px) + 90px);transform:translateX(-50%);z-index:20;display:none;max-width:min(440px,56vw);box-sizing:border-box;padding:5px 11px;border-radius:10px;background:rgba(10,16,24,.86);color:#f3f5f7;font:600 12px/1.3 system-ui,sans-serif;text-align:center;pointer-events:none}
 #sz-objcap.show{display:block}
 body.dialog-open #sz-objcap{display:none}
 #sz-chat{position:fixed;left:50%;top:calc(var(--sat,0px) + 104px);transform:translateX(-50%);z-index:20;display:none;align-items:center;gap:8px;max-width:min(520px,60vw);padding:5px 12px 5px 5px;border-radius:24px;background:rgba(255,255,255,.93);color:#1b2127;font:600 13px/1.3 system-ui,sans-serif;pointer-events:none;box-shadow:none}

@@ -271,7 +271,7 @@ html body.izk-layout-edit.ctl-buttons #izk-steer-btns { display: block !importan
 
 /* ---------- job pill (in game): one line, icon · distance · time · crashes ---------- */
 #izk-run { position: fixed; left: 50%; top: calc(var(--hud-t, 0px) + 56px); transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 8px; height: 28px; max-width: min(320px, 40vw);
-  box-sizing: border-box; padding: 0 3px 0 3px; border-radius: 14px; overflow: hidden; white-space: nowrap; background: rgba(8,13,22,0.78); color: #fff; font: 700 13px/1 system-ui, sans-serif; pointer-events: none; contain: layout paint; }
+  box-sizing: border-box; padding: 0 3px 0 3px; border-radius: 14px; overflow: hidden; white-space: nowrap; background: rgba(8,13,22,0.9); color: #fff; font: 700 13px/1 system-ui, sans-serif; pointer-events: none; contain: layout paint; }
 #izk-run .r-i { flex: none; width: 22px; height: 22px; border-radius: 11px; background: #ffcf5c; color: #111; display: flex; align-items: center; justify-content: center; }
 #izk-run .r-i .fp-ico { width: 14px; height: 14px; }
 #izk-run .r-d { color: #ffd21a; }
