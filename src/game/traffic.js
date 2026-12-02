@@ -1099,7 +1099,9 @@ export class Traffic {
     // the kerb towards a target metres ahead of it
     if (car.lag > 1.5) desired = Math.min(desired, car.vb + 1);
     // jerk-limited (easeAccel); full braking at once only for a close hazard
-    const urgent = car.brakeCap < 8 || (lead !== null && lead.gap < 4 + car.v * 0.5 && desired < car.v - 1) || car.v - desired > 6;
+    // (closing on the car ahead inside ~1 s + 6 m, or a stopped car / wreck
+    // inside 10 m + 1.2 s, brakes at once: no pile-ups in queues)
+    const urgent = car.brakeCap < 8 || (lead !== null && desired < car.v - 0.5 && (lead.gap < 6 + car.v || (lead.v < 0.5 && lead.gap < 10 + car.v * 1.2))) || car.v - desired > 6;
     car.acc = easeAccel(car.acc, car.v, desired, acc, car.brakeCap, urgent, dt);
     car.v += car.acc * dt;
     if (car.v <= 0.02 && desired < 0.05) {
@@ -1596,7 +1598,7 @@ export class Traffic {
     }
     this.#hash();
     // far cars (> FAR_DRIVE m) think every other frame, with both frames' time
-    const fr = (this._fr = (this._fr || 0) + 1);
+    const fr = (this._driveFrame = (this._driveFrame || 0) + 1);
     for (const bucket of this.buckets) {
       for (const car of bucket) {
         if (car.crash) this.#slide(car, dt);
@@ -1795,9 +1797,15 @@ export class Traffic {
             // until they are in (they load on the loading screen) the cop is
             // simply not drawn
             const near = car.polNear || (car.crash !== null && nd2 < policeNearDist() ** 2);
-            const how = pol.ready && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, near) ? (pol.lastNear ? 'glb' : 'glb-far') : 'hidden';
+            // full model: its wheels (cut out at load, police.js) roll and steer
+            if (near && pol.ready) {
+              const moved = car.wx !== car.wx ? 0 : hyp(cx - car.wx, cz - car.wz); // NaN = first frame
+              car.wx = cx;
+              car.wz = cz;
+              if (moved < 5) car.wa = ((car.wa || 0) + moved / pol.wheelR(car.pol)) % (Math.PI * 2);
+            } else car.wx = NaN; // far LOD: wheels are part of the model (static)
+            const how = pol.ready && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, near, car.wa || 0, car.crash ? 0 : car.steer || 0) ? (pol.lastNear ? 'glb' : 'glb-far') : 'hidden';
             if (clog) clog.push(car.id, how, Math.round(Math.sqrt(nd2)));
-            car.wx = NaN; // wheels are part of the model (static)
           } else if (nd2 < hd.near2 && nd2 <= hdCut2) {
             hd.hi.setMatrixAt(hd.ni, this.matrix);
             hd.hi.setColorAt(hd.ni, car.paint);

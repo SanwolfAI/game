@@ -286,7 +286,10 @@ export function animateSlideDoor(root, dt) {
     if (s.holdT <= 0) s.target = 0;
   }
   const d = s.target - s.open;
-  if (d > 1e-4 || d < -1e-4) s.open += Math.sign(d) * Math.min(Math.abs(d), dt / 0.9);
+  // (lands exactly on the target: a float crumb left 'open' would hold a
+  // hailed taxi at the kerb for ever, taxiRide.js waits for open === 0)
+  if (Math.abs(d) <= dt / 0.9 || Math.abs(d) < 1e-4) s.open = s.target;
+  else s.open += Math.sign(d) * (dt / 0.9);
   const r = rigOf(root);
   if (!r.door) return;
   const vis = s.open > 0.01;

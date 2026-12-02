@@ -2,6 +2,8 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { GLTFLoader } from '../../vendor/three/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '../../vendor/three/libs/meshopt_decoder.module.js';
 import { GFX } from '../core/gfx.js';
+import { mergeVertices } from '../../vendor/three/BufferGeometryUtils.js';
+import { splitWheels } from './bakedParts.js';
 
 // Police cars in traffic and at police stations: a VW Polo sedan and a Toyota
 // Hilux single cab with canopy, both generated with Microsoft TRELLIS.2 (MIT)
@@ -176,7 +178,18 @@ export function loadPoliceModels() {
             const geometry = toFloat(mesh.geometry);
             geometry.applyMatrix4(mesh.matrixWorld);
             geometry.computeBoundingSphere();
-            const lod = farLod(geometry);
+            const lod = farLod(geometry); // far LOD from the whole model (wheels stay baked in)
+            // full model: wheels cut out at load (bakedParts.js, the GLB file is
+            // not changed) so the nearest few cops roll and steer their wheels;
+            // the whole mesh stays if the wheels can't be found
+            let body = geometry;
+            let wheel = null;
+            const split = splitWheels(geometry);
+            if (split) {
+              body = mergeVertices(split.body);
+              body.computeBoundingSphere();
+              wheel = { geometry: mergeVertices(split.unit), layout: split.layout };
+            }
             const src = mesh.material;
             const base = new THREE.MeshStandardMaterial({
               map: src.map,
@@ -192,7 +205,7 @@ export function loadPoliceModels() {
             lit.emissiveMap = src.emissiveMap || null;
             lit.emissive = new THREE.Color(0, 0, 0);
             lit.emissiveIntensity = 1;
-            return { spec, geometry, lod, base, lit };
+            return { spec, geometry: body, lod, base, lit, wheel };
           })
           .catch((err) => {
             console.warn(`[IZK] police ${spec.id} model unavailable, using the built-in van.`, err);
@@ -270,7 +283,9 @@ export class PoliceDraw {
         return im;
       };
       // far LOD shares the full model's material (and texture): no new shader
-      return { model: m, base: mk(m.geometry, m.base, '', max), lit: mk(m.geometry, m.lit, '-lit', max), far: mk(m.lod, m.base, '-far', farMax), nb: 0, nl: 0, nf: 0 };
+      // wheels (full-model cars only): one instanced mesh, four per car
+      const wheels = m.wheel ? mk(m.wheel.geometry, m.base, '-wheels', max * 4) : null;
+      return { model: m, base: mk(m.geometry, m.base, '', max), lit: mk(m.geometry, m.lit, '-lit', max), far: mk(m.lod, m.base, '-far', farMax), wheels, nb: 0, nl: 0, nf: 0, nw: 0 };
     });
   }
 
@@ -297,7 +312,7 @@ export class PoliceDraw {
     this.total = 0; // full-model cars this pass, all models together (cap = max)
     this.farTotal = 0; // far-LOD cars this pass (cap = farMax)
     if (!this.sets) return;
-    for (const s of this.sets) if (s) s.nb = s.nl = s.nf = 0;
+    for (const s of this.sets) if (s) s.nb = s.nl = s.nf = s.nw = 0;
   }
 
   #dotsFor(s, matrix, phase) {
@@ -312,11 +327,39 @@ export class PoliceDraw {
     }
   }
 
+  // wheel radius of the model car kind k draws (for the wheel roll angle)
+  wheelR(k) {
+    const kk = this.pick(k);
+    const w = kk < 0 ? null : this.sets[kk].model.wheel;
+    return w ? w.layout.r : 0.3;
+  }
+
+  // four wheels of a full-model car: car * T(side * track, r, end * base + mid)
+  // * Ry(steer (front) + pi (right side)) * Rx(+-roll) * S(r)
+  #wheelsFor(s, matrix, roll, steer) {
+    const L = s.model.wheel.layout;
+    const m = this._w || (this._w = new THREE.Matrix4());
+    const t = this._wt || (this._wt = new THREE.Matrix4());
+    for (let sx = 1; sx >= -1; sx -= 2) {
+      for (let sz = 1; sz >= -1; sz -= 2) {
+        m.makeRotationX(sx < 0 ? -roll : roll);
+        t.makeRotationY((sz > 0 ? steer : 0) + (sx < 0 ? Math.PI : 0));
+        m.premultiply(t);
+        t.makeScale(L.r, L.r, L.r);
+        m.multiply(t);
+        t.makeTranslation(sx * L.track, L.r, sz * L.base + (L.mid || 0));
+        m.premultiply(t).premultiply(matrix);
+        s.wheels.setMatrixAt(s.nw++, m);
+      }
+    }
+  }
+
   // Add one car (matrix = its world matrix). near = it may take a full-model
   // slot; when those are used up (or near is false) it draws the far LOD of
-  // the same GLB. Returns false only when the models are not loaded or every
-  // slot is full.
-  push(k, matrix, lights, phase = 0, near = true) {
+  // the same GLB. roll / steer: the full model's wheel roll angle and front
+  // wheel steer (rad). Returns false only when the models are not loaded or
+  // every slot is full.
+  push(k, matrix, lights, phase = 0, near = true, roll = 0, steer = 0) {
     const kk = this.pick(k);
     if (kk < 0) return false;
     const s = this.sets[kk];
@@ -325,6 +368,7 @@ export class PoliceDraw {
       this.lastNear = true;
       if (lights) s.lit.setMatrixAt(s.nl++, matrix);
       else s.base.setMatrixAt(s.nb++, matrix);
+      if (s.wheels) this.#wheelsFor(s, matrix, roll, steer);
       if (lights) this.#dotsFor(s, matrix, phase);
       return true;
     }
@@ -347,6 +391,11 @@ export class PoliceDraw {
       s.base.count = s.nb;
       s.base.visible = s.nb > 0;
       if (s.nb) s.base.instanceMatrix.needsUpdate = true;
+      if (s.wheels) {
+        s.wheels.count = s.nw;
+        s.wheels.visible = s.nw > 0;
+        if (s.nw) s.wheels.instanceMatrix.needsUpdate = true;
+      }
       s.far.count = s.nf;
       s.far.visible = s.nf > 0;
       if (s.nf) s.far.instanceMatrix.needsUpdate = true;
