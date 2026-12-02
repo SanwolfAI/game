@@ -42,6 +42,21 @@ lettering and badges were garbled, so "POLICE", the blue band with yellow edges
 and a plain gold star badge were painted over them. The official SAPS star
 emblem is a state insignia and is deliberately **not** copied.
 
+## Golf 7 Sport (AI-generated)
+
+Golf 7 model generated with Microsoft TRELLIS.2 (MIT licence).
+
+| Model | Made with | Licence | Used for |
+|---|---|---|---|
+| Golf 7 Sport hatchback, exterior | Microsoft TRELLIS.2 (image-to-3D, https://github.com/microsoft/TRELLIS.2) from an AI-made, badge-free reference picture (no logos, no number plates) | MIT (https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE) | Player car sold in the Dealer. `src/assets/vehicles/golf7.glb` |
+| Golf 7 Sport dashboard, console and pedals (right-hand drive) | same, from an AI-made, badge-free cabin picture | same | Driver view of that car. `src/assets/vehicles/golf7-cabin.glb` |
+
+Decimated and re-baked for the game (exterior 17.8k triangles, dashboard 6.6k,
+one 1024 colour map each). The dashboard's own steering wheel and pillars were
+cut out: the game draws its own wheel, hands, live dials, gear digit and
+odometer over it. Not affiliated with or endorsed by Volkswagen; no VW logos or
+badges are used.
+
 ## Car interiors (driver view)
 
 Built in code for this game (`src/game/cockpit.js`, `src/game/cabins.js`,

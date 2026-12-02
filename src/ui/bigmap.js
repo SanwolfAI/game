@@ -67,6 +67,7 @@ export class BigMap {
           People: Quaternius Ultimate Modular Men &amp; Women, CC0.<br>
           Benches, planters and bins: Poly Haven models by Kirill Sannikov, James Ray Cock and GurJas Studios (CC0).<br>
           Police Polo and Hilux models generated with Microsoft TRELLIS.2 (MIT licence), from the owner's own reference pictures; clean "POLICE" lettering, stripes and a plain star badge painted for this game (not the official SAPS emblem).<br>
+          Golf 7 model generated with Microsoft TRELLIS.2 (MIT licence), exterior and dashboard, from AI-made badge-free pictures (no logos or number plates).<br>
           HD cars (Polo, E30 in traffic, Hilux, SAPS bakkie), wheels, made-up "ND" number plates, sky, clouds and street-light glow: made in code for this game (CC0).<br>
           Terrain: AWS Terrain Tiles (SRTM, NASA / Mapzen). Street-level reference: Mapillary contributors, CC BY-SA 4.0. Street imagery attributes derived from Mapillary (CC BY-SA) (house walls, roofs and fences per area).<br>
           Car interiors (E30, Polo, Quantum, Hilux) with live dials and the Polo's map screen: made in code for this game (CC0); seat cloth, carpet, mats and plastic grain: Poly Haven textures leather_white, dirty_carpet, rubber_tiles, poly_wool_herringbone, jersey_melange, fabric_pattern_05 (CC0).<br>

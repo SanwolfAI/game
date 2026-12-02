@@ -190,7 +190,7 @@ const STEER_MAX = 0.6; // front wheel lock (rad)
 const STEER_RATE = 1.6; // how fast the wheel turns (rad/s at the road wheels)
 const A_LAT = 3.6; // comfortable cornering (m/s²)
 
-const COUNTS = { gusheshe: 28, quantum: 36, polo: 26, hilux: 18, saps: 9 };
+const COUNTS = { gusheshe: 28, quantum: 36, polo: 26, hilux: 18, saps: 9, golf7: 0 };
 // Spawn weight by road class: busy arterials and the CBD, quiet side streets.
 const CLASS_WEIGHT = { motorway: 1, trunk: 1, primary: 1, secondary: 0.85, motorway_link: 0.5, trunk_link: 0.5, primary_link: 0.5, secondary_link: 0.45, tertiary: 0.5, tertiary_link: 0.35, unclassified: 0.14, residential: 0.1, living_street: 0.05, service: 0, pedestrian: 0 };
 const SPAWN_R = 650;
@@ -261,7 +261,7 @@ export class Traffic {
 
     let total = 0;
     for (const type of VEHICLE_TYPES) {
-      const count = COUNTS[type.id] || 10;
+      const count = COUNTS[type.id] ?? 10;
       total += count;
       const model = trafficCarModel(type.id);
       const parts = [];

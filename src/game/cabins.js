@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { slab, across, Baker, cabinMaterial, shinyMaterial, canvasTex, LiveScreen, drawDial, addNeedle, buildWheel, addHands, glowFace, tubeMatrix, dashWarp, bonnetGeo, bonnetMaterial } from './cabinKit.js';
 import { gearLabel } from './drive.js';
+import { golf7CabinScene } from './golf7.js';
 
 // Driver-view cabins for the Polo Vivo, the Toyota Quantum taxi and the
 // Toyota Hilux bakkie (the E30 "gusheshe" lives in cockpit.js). Owner,
@@ -927,6 +928,106 @@ export function buildHilux(variant = 'hilux') {
     paint,
     lookDown: 1.5,
     seat: { fwd: 0.08, back: 0.12, up: 0.1, down: 0.1 },
+    screens: [{ s: lcd, kind: 'lcd' }],
+    hideInMirror: [column]
+  });
+  return g;
+}
+
+// ---------------------------------------------------------------------------
+// Golf 7 Sport (2 Dec 2026): the dashboard, console and pedals are the
+// TRELLIS.2 model (golf7-cabin.glb, MIT); the shell (doors, roof, pillars,
+// tartan seats), the live cluster, the gear/odo display, the wheel and the
+// hands are the game's own, as in the other cabins. Right-hand drive.
+// ---------------------------------------------------------------------------
+// golf7-cabin.glb space -> vehicle space: its steering hub (removed from the
+// file) sat at (-0.366, 0.493, -0.25); here the hub is at (D, 1.0, 0.48).
+// The file's dash top is already lowered ahead of the binnacle (bonnet view).
+const GOLF7_CABIN_AT = [0, 0.507, 0.73];
+export function buildGolf7() {
+  const g = new THREE.Group();
+  g.name = 'cabinGolf7';
+  const D = -0.366;
+  const S = {
+    D,
+    HW: 0.71,
+    BELT: 1.1,
+    ROOF: 1.66,
+    WS: { by: 1.08, bz: 1.25, ty: 1.66, tz: 0.4, bw: 0.7, tw: 0.62 },
+    BP: -0.36,
+    back: -1.5,
+    floor: 0.42,
+    dashZ: 0.62,
+    doorFront: 0.74,
+    seatZ: -0.2,
+    seatH: 0.7,
+    hub: [D, 1.0, 0.48],
+    colTilt: 0.42,
+    eye: [D, 1.33, 0.12],
+    sleeve: 0x2b2c30,
+    mirror: { rearY: 1.5, rearZ: 0.44, roofY: 1.64, wingY: 1.17, wingZ: 0.72, wingZL: 0.72, camZ: 0.62 },
+    car: { idle: 820, redline: 6600, gears: 6 },
+    odo: 61852,
+    col: { pillar: 0x2b2c30, liner: 0x3b3b3e, trimDark: 0x18191b, door: 0x26272a, insert: 0x3d4048, sill: 0x161719, chrome: 0xc9ced4, floor: 0x202123, seat: 0x7a7a80, bolster: 0x1d1e21 }
+  };
+  const M = mats('e30-check', 'carpet');
+  const B = new Baker();
+  shell(B, M, S);
+  const ai = golf7CabinScene();
+  if (ai) {
+    // the generated dash, in the cabin's fill light (cabinKit), one draw call
+    ai.updateMatrixWorld(true);
+    const at = new THREE.Matrix4().makeTranslation(...GOLF7_CABIN_AT);
+    ai.traverse((o) => {
+      if (!o.isMesh) return;
+      const m = cabinMaterial(null, 0, 0.55);
+      m.vertexColors = false;
+      m.map = o.material.map;
+      m.emissiveMap = m.map;
+      m.color.setScalar(1.1);
+      const mesh = new THREE.Mesh(o.geometry, m);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.multiplyMatrices(at, o.matrixWorld);
+      mesh.name = 'golf7Dash';
+      g.add(mesh);
+    });
+  } else {
+    // golf7-cabin.glb missing: a plain moulded dash in its place
+    const prof = [[0.6, 0.6], [0.58, 0.9], [0.58, 1.0], [0.65, 1.09], [0.8, 1.12], [1.1, 1.08], [1.25, 1.07], [1.25, 0.6]];
+    dashboard(B, M, 0x2a2b2e, prof, prof, D, 0.42, S.HW + 0.02);
+  }
+  // bonnet (car colour) from the windscreen base, black cowl
+  const paint = addBonnet(g, 1.5, 1.24, 1.08, 2.2, 1.02, { crown: 0.035, nose: 0.06, side: 0.06 }, 0xf2f2f0);
+  B.add(M.plastic, slab(1.38, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.08, 1.24, 0.15);
+  B.into(g);
+
+  // ---- live cluster over the generated one: white dials, red needles
+  const faceW = 0.3;
+  const faceH = (faceW * 300) / 1024;
+  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#060607', face: ['#141416', '#060607'], tick: '#f4f4f4', num: '#ffffff', glow: '#ff3a2a', needle: '#ff2a1a', speedMax: 260, every: 40, rpmMax: 8, red: 6.6 / 8, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.1, 0.565, 0.32);
+  g.add(face);
+  const needleMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
+  const u = (px) => ((px - 512) / 1024) * faceW;
+  const v = (py) => ((150 - py) / 300) * faceH;
+  const speedNeedle = addNeedle(face, u(330), v(152), faceW * 0.11, 0.004, needleMat);
+  const revNeedle = addNeedle(face, u(694), v(152), faceW * 0.11, 0.004, needleMat);
+  const lcd = new LiveScreen(256, 80, drawLCD({ bg: '#0a0a0c', fg: '#ffffff', dim: '#c8c8cc' }), 15);
+  face.add(glowFace(0.066, 0.0206, lcd.tex, u(512), v(240), 0.0015, 0, 0, 0));
+
+  // flat-bottomed sport wheel, red stitching
+  const { column, wheel } = steering(g, M, S, { R: 0.182, tube: 0.02, spokes: [0, Math.PI, -Math.PI / 2], spokeW: 0.04, hub: [0.12, 0.1, 0.05], flatBottom: true, rimColor: 0x161618, hubColor: 0x1b1c1f, trimColor: 0xc0392b, buttons: true });
+
+  baseUserData(g, S, {
+    wheel,
+    hub: wheel,
+    speedNeedle,
+    revNeedle,
+    sweep: Math.PI * 1.45,
+    speedMax: 260,
+    rpmMax: 8000,
+    paint,
+    lookDown: 1.2,
+    seat: { fwd: 0.1, back: 0.14, up: 0.1, down: 0.1 },
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });
