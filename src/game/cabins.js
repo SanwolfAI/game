@@ -357,7 +357,15 @@ function drawNav(g, W, H, d) {
   if (route && route.pts && route.pts.length > 1) {
     g.beginPath();
     let started = false;
-    for (const p of route.pts) {
+    const pts = route.pts;
+    // trimmed to the car's spot on the line (gps tracking)
+    const i0 = d.rseg >= 0 ? d.rseg + 1 : 0;
+    if (d.rseg >= 0) {
+      g.moveTo(d.rhx - x, d.rhz - z);
+      started = true;
+    }
+    for (let i = i0; i < pts.length; i++) {
+      const p = pts[i];
       const px = p[0] - x;
       const pz = p[1] - z;
       if (Math.abs(px) > 1200 || Math.abs(pz) > 1200) {
@@ -946,7 +954,7 @@ export function screenData(kind, st, kmh, ctx, vehicle) {
     const time = ctx && ctx.clock ? ctx.clock : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const route = gps && gps.route ? gps.route : null;
     const key = `${Math.round(vehicle.x / 2)},${Math.round(vehicle.z / 2)},${Math.round((vehicle.yaw || 0) * 57.3)},${gps ? gps.version : 0},${dest},${street},${time}`;
-    return { key, data: { roads, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw || 0, route, dest, street, time } };
+    return { key, data: { roads, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw || 0, route, rseg: route ? gps.seg : -1, rhx: route ? gps.headX : 0, rhz: route ? gps.headZ : 0, dest, street, time } };
   }
   const gear = gearLabel(st);
   const k = Math.round(kmh);
