@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { registerDialog } from '../ui/dialogs.js';
 import { playerCarModel, animateWheels } from './carModels.js';
+import { animateSlideDoor, openSlideDoor, slideDoorOpen } from './bakedParts.js';
 import { buildVehicleMesh } from './models.js';
 
 // Riding a minibus taxi as a passenger (Bheko, 20 Nov 2026: "too much
@@ -19,6 +20,7 @@ const FAST = 20; // m/s (72 km/h) on long straights
 const ACC = 2.2;
 const DEC = 3.6;
 const LANE = 1.8; // m left of the centre line (SA drives on the left)
+const SM = 3.5; // m: corner rounding (half the chord the car follows)
 
 // Moves something along a routed polyline: speed limits from the corners
 // ahead, a smooth lane offset and heading. No allocation per step.
@@ -52,6 +54,7 @@ export class PathMover {
     this.v = 0;
     this.done = false;
     this.y = null;
+    this.hyaw = null;
     // corner speed at every vertex from the heading change over ~10 m
     const n = pts.length;
     const lim = new Float32Array(n);
@@ -108,44 +111,95 @@ export class PathMover {
     this.#at(dt);
   }
 
-  #at(dt) {
+  // point at distance s along the route polyline, and that segment's unit
+  // direction: out = [x, z, dx, dz]
+  #pt(s, out) {
     const pts = this.pts;
     const cum = this.cum;
-    while (this.i < cum.length - 2 && cum[this.i + 1] < this.s) this.i++;
-    const i = this.i;
+    const n = cum.length;
+    let i = this.i;
+    while (i > 0 && cum[i] > s) i--;
+    while (i < n - 2 && cum[i + 1] < s) i++;
     const a = pts[i];
-    const b = pts[Math.min(i + 1, pts.length - 1)];
-    const segL = cum[Math.min(i + 1, cum.length - 1)] - cum[i] || 1;
-    const t = Math.max(0, Math.min(1, (this.s - cum[i]) / segL));
-    const dx = b[0] - a[0];
-    const dz = b[1] - a[1];
-    const hd = Math.atan2(dx, dz);
-    // heading and lane offset ease round corners instead of snapping
-    let d = hd - this.yaw;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    const k = dt ? Math.min(1, dt * (2.5 + this.v * 0.35)) : 1;
-    this.yaw += d * k;
-    // lane: off the road ends (first/last 8 m) so the car meets the kerb stop
-    let lane;
-    if (this.endLane == null) lane = this.lane * Math.min(1, Math.min(this.s, this.len - this.s) / 8 + 0.35);
-    else {
-      const f = Math.min(1, (this.len - this.s) / 25);
-      const e = f * f * (3 - 2 * f);
-      lane = (this.endLane + (this.lane - this.endLane) * e) * Math.min(1, this.s / 8 + 0.35);
+    const b = pts[Math.min(i + 1, n - 1)];
+    const segL = cum[Math.min(i + 1, n - 1)] - cum[i] || 1;
+    const t = Math.max(0, Math.min(1, (s - cum[i]) / segL));
+    out[0] = a[0] + (b[0] - a[0]) * t;
+    out[1] = a[1] + (b[1] - a[1]) * t;
+    out[2] = (b[0] - a[0]) / segL;
+    out[3] = (b[1] - a[1]) / segL;
+    return out;
+  }
+
+  #laneAt(s) {
+    s = Math.max(0, Math.min(this.len, s));
+    if (this.endLane == null) return this.lane * Math.min(1, Math.min(s, this.len - s) / 8 + 0.35);
+    const f = Math.min(1, (this.len - s) / 25);
+    const e = f * f * (3 - 2 * f);
+    return (this.endLane + (this.lane - this.endLane) * e) * Math.min(1, s / 8 + 0.35);
+  }
+
+  // mean of the route polyline over [s0, s1] (into `out` [x, z])
+  #mean(s0, s1, out) {
+    const pts = this.pts;
+    const cum = this.cum;
+    const n = cum.length;
+    let i = this.i;
+    while (i > 0 && cum[i] > s0) i--;
+    let sx = 0;
+    let sz = 0;
+    for (; i < n - 1 && cum[i] < s1; i++) {
+      const a = Math.max(s0, cum[i]);
+      const b = Math.min(s1, cum[i + 1]);
+      if (b <= a) continue;
+      const L = cum[i + 1] - cum[i] || 1;
+      const tm = ((a + b) / 2 - cum[i]) / L;
+      const p = pts[i];
+      const q = pts[i + 1];
+      sx += (p[0] + (q[0] - p[0]) * tm) * (b - a);
+      sz += (p[1] + (q[1] - p[1]) * tm) * (b - a);
     }
-    const wx = Math.cos(hd) * lane;
-    const wz = -Math.sin(hd) * lane;
-    this.ox += (wx - this.ox) * k;
-    this.oz += (wz - this.oz) * k;
-    this.x = a[0] + dx * t + this.ox;
-    this.z = a[1] + dz * t + this.oz;
+    out[0] = sx / (s1 - s0);
+    out[1] = sz / (s1 - s0);
+    return out;
+  }
+
+  #at(dt) {
+    const cum = this.cum;
+    while (this.i < cum.length - 2 && cum[this.i + 1] < this.s) this.i++;
+    // The car follows a rounded line: the route averaged over SM m either
+    // side, so corners become smooth curves. Its heading is that curve's own
+    // direction (the chord across the window), so the body never slides
+    // sideways through a corner (owner, 2 Dec 2026: "cars are still being
+    // dragged"). At the ends of the route the window shrinks to nothing:
+    // stops are exactly where they were.
+    const sm = Math.max(0, Math.min(SM, this.s, this.len - this.s));
+    const pa = this.#pt(this.s - sm, this._pa || (this._pa = [0, 0, 0, 1]));
+    const pb = this.#pt(this.s + sm, this._pb || (this._pb = [0, 0, 0, 1]));
+    const c = sm > 0.05 ? this.#mean(this.s - sm, this.s + sm, this._pc || (this._pc = [0, 0])) : this.#pt(this.s, this._pc2 || (this._pc2 = [0, 0, 0, 1]));
+    const hd = sm > 0.05 ? Math.atan2(pb[0] - pa[0], pb[1] - pa[1]) : Math.atan2(c[2], c[3]);
+    if (this.hyaw == null || !dt) this.hyaw = hd;
+    else {
+      // (a whisker of smoothing for the rare zig-zag in the road data)
+      let d = hd - this.hyaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.hyaw += d * Math.min(1, dt * 20);
+    }
+    // lane offset along the route (it eases in from the kerb at the start and
+    // to the kerb / stop lane at the end); the nose turns with its slope, so
+    // pulling in or out never slides the car sideways
+    const lane = this.#laneAt(this.s);
+    const slope = Math.max(-0.35, Math.min(0.35, this.#laneAt(this.s + 0.5) - this.#laneAt(this.s - 0.5)));
+    this.yaw = this.hyaw + Math.atan(slope);
+    this.ox = Math.cos(this.hyaw) * lane;
+    this.oz = -Math.sin(this.hyaw) * lane;
+    this.x = c[0] + this.ox;
+    this.z = c[1] + this.oz;
     const surf = this.roads.surfaceAt(this.x, this.z, this.y, null, Math.sin(this.yaw), Math.cos(this.yaw));
     this.y = this.y === null || !dt ? surf.y : this.y + Math.max(-8 * dt, Math.min(8 * dt, surf.y - this.y));
   }
 }
 
-// Distance to the nearest traffic car in the lane ahead (2-30 m), else 99.
-// Read only; shared with rides.js so hailed cars queue behind traffic too.
 export function laneGap(T, x, z, yaw, look = 30) {
   if (!T || !T.buckets) return 99;
   const fx = Math.sin(yaw);
@@ -196,6 +250,8 @@ export class TaxiRide {
     this.active = false;
     this.ff = 4;
     this.inside = false;
+    this.leaving = 0; // after a drop-off: 1 = door open / shutting, 2 = driving off
+    this.leaveT = 0;
     this.traffic = null;
     this.isRide = true; // traffic.js: a ride never knocks cars out of the way
     this.blockT = 0;
@@ -335,6 +391,9 @@ export class TaxiRide {
     }
     for (const k in this.meshes) this.meshes[k].visible = k === type;
     this.mesh = this.meshes[type];
+    this.leaving = 0;
+    // you just got in through the sliding door: it shuts, then the taxi goes
+    if (openSlideDoor(this.mesh, 0.7)) this.mesh.userData.slideDoor.open = 1;
     this.onEnd = opt.onEnd || null;
     this.mover.set(route);
     this.to = to;
@@ -358,7 +417,13 @@ export class TaxiRide {
   #finish(early) {
     const m = this.mover;
     this.active = false;
-    this.group.visible = false;
+    // a Quantum stays a moment: door open, you step out, door shut, it drives
+    // off (tickLeave); other rides go as before
+    if (this.mesh && openSlideDoor(this.mesh, 1.8)) {
+      this.leaving = 1;
+      this.leaveT = 0;
+      m.v = 0;
+    } else this.group.visible = false;
     this.speed = 0;
     this.cabShown = false;
     document.body.classList.remove('ride-inside');
@@ -376,6 +441,39 @@ export class TaxiRide {
     if (this.ghostT > 0) return 99;
     // look further ahead when fast-forwarding (x4 covers 30 m in a blink)
     return laneGap(this.traffic, this.x, this.z, this.yaw, 30 + 10 * Math.max(0, this.ff - 1));
+  }
+
+  // After a drop-off (Quantum): wait for the door, then pull off along the
+  // road ahead and disappear a little way on. Called every frame (rides.js).
+  tickLeave(dt) {
+    if (!this.leaving || this.active) return;
+    const m = this.mover;
+    this.leaveT += dt;
+    if (this.leaving === 1) {
+      animateSlideDoor(this.mesh, dt);
+      if (this.leaveT > 1 && slideDoorOpen(this.mesh) <= 0) {
+        // a short route on along the road it stands on
+        const fx = Math.sin(m.yaw);
+        const fz = Math.cos(m.yaw);
+        const r = this.router && this.router.route(m.x, m.z, fx, fz, m.x + fx * 220, m.z + fz * 220);
+        if (r && r.pts.length >= 2) {
+          m.set(r);
+          this.leaving = 2;
+          this.leaveT = 0;
+        } else this.leaving = 3;
+      }
+      return;
+    }
+    if (this.leaving === 2 && !m.done && this.leaveT < 14) {
+      const n = Math.ceil(dt / 0.05);
+      for (let k = 0; k < n; k++) m.step(dt / n, m.target(CRUISE));
+      this.group.position.set(m.x, m.y, m.z);
+      this.group.rotation.y = m.yaw;
+      if (this.mesh) animateWheels(this.mesh, m.v, 0, dt);
+      return;
+    }
+    this.leaving = 0;
+    this.group.visible = false;
   }
 
   update(dt) {
@@ -399,6 +497,8 @@ export class TaxiRide {
         this.stuckT = 0;
       }
     } else this.stuckT = 0;
+    // the sliding door shuts before the taxi pulls off
+    if (this.mesh && slideDoorOpen(this.mesh) > 0) tgt = 0;
     // fixed small steps so x4 stays smooth
     const n = Math.ceil(sdt / 0.05);
     for (let k = 0; k < n; k++) m.step(sdt / n, tgt);
@@ -433,5 +533,6 @@ export class TaxiRide {
     this.group.position.set(m.x, m.y, m.z);
     this.group.rotation.y = m.yaw;
     if (this.mesh && dt) animateWheels(this.mesh, m.v, 0, dt);
+    if (this.mesh) animateSlideDoor(this.mesh, dt / this.ff);
   }
 }

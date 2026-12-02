@@ -1829,6 +1829,7 @@ void main(){
     traffic.playerActive = inVehicle || onBike || riding();
     traffic.playerIsCop = inVehicle && vehicle.typeId === 'saps';
     traffic.busy = streetLife.busyAt(ent.x, ent.z, now.getHours() + now.getMinutes() / 60);
+    traffic.wet = weather.cur.rain; // heavy rain: traffic switches its lights on
     {
       const n = Math.ceil(wdt / 0.05);
       for (let k = 0; k < n; k++) traffic.update(wdt / n, ent.x, ent.z);

@@ -3,6 +3,7 @@ import { registerDialog } from '../ui/dialogs.js';
 import { PLACES, toXZ } from '../core/geo.js';
 import { PathMover, carMeshClone, laneGap } from './taxiRide.js';
 import { animateWheels } from './carModels.js';
+import { animateSlideDoor, openSlideDoor, closeSlideDoor } from './bakedParts.js';
 
 // Catch a taxi or call a ride (Sandile, 24 Nov 2026: "let the player be able
 // to catch a taxi or call an uber").
@@ -347,6 +348,10 @@ export class Rides {
   cancel(byUser) {
     if (this.state === 'idle') return;
     this.state = 'idle';
+    if (this.mesh && this.mesh.userData.slideDoor) {
+      closeSlideDoor(this.mesh);
+      this.mesh.userData.slideDoor.open = 0;
+    }
     this.group.visible = false;
     this.cardEl.classList.remove('show');
     this.tpEl.style.display = 'none';
@@ -358,6 +363,7 @@ export class Rides {
   #arrived() {
     this.state = 'waiting';
     if (this.kind === 'taxi') {
+      openSlideDoor(this.mesh); // the sliding door opens for you
       this.#setCard('taxi', 'Taxi stopped', 'Get in', true);
       this.hud.toast('The taxi pulled over: get in', 2);
     } else {
@@ -601,6 +607,10 @@ export class Rides {
   // the ride takes over (taxiRide.js drives from here)
   #handOff() {
     this.state = 'idle';
+    if (this.mesh && this.mesh.userData.slideDoor) {
+      closeSlideDoor(this.mesh);
+      this.mesh.userData.slideDoor.open = 0;
+    }
     this.kind = '';
     this.group.visible = false;
     this.cardEl.classList.remove('show');
@@ -610,6 +620,7 @@ export class Rides {
   // ---- per frame (foot = the player when on foot, else null) ----
   update(dt, foot) {
     this.foot = foot;
+    this.ride.tickLeave?.(dt); // a taxi that just dropped you off drives away
     if (this.mapPicking && !this.bigmap.open) {
       this.#endMapPick(); // map closed without a pick
       this.appEl.style.display = 'block';
@@ -656,7 +667,7 @@ export class Rides {
       if (this.kind === 'ehail') this.cardS.textContent = `${this.plate} · ${left > 60 ? `${Math.max(1, Math.round(sec / 60))} min` : 'arriving'} · ${Math.round(left)} m`;
       else this.cardS.textContent = `${Math.round(left)} m away`;
       if (m.done) this.#arrived();
-    }
+    } else if (this.mesh) animateSlideDoor(this.mesh, dt); // waiting: door opens
   }
 
   #sync(dt) {
