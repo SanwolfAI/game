@@ -443,9 +443,11 @@ export class Grounds {
       const lo = model.lod ? [mk(model.lod.geometry, model.lod.material, true)] : null;
       this.parkedSets.push({ list, mats, hi, lo, paints: list.map((c) => (c.paint == null ? 0xf2f2f2 : c.paint)), police: type === 'saps' });
     }
-    // police stations: the nearest parked vans draw the Polo / Hilux police models
-    // (police.js), alternating, lights off; at most 2 (budget phones) / 4 at once
-    if (this.parkedSets.some((S) => S.police)) this.policeDraw = new PoliceDraw(this.group, GFX.caps.budget || GFX.powervr ? 2 : 4, 'grounds-police');
+    // police stations: every parked police car draws the Polo / Hilux GLB
+    // (police.js), alternating, lights off: the nearest 2 (budget phones) / 4
+    // at full detail, the rest as the same GLB's far LOD, never the old van
+    const polSet = this.parkedSets.find((S) => S.police);
+    if (polSet) this.policeDraw = new PoliceDraw(this.group, GFX.caps.budget || GFX.powervr ? 2 : 4, 'grounds-police', polSet.list.length);
     this.parkedAt = { x: 1e9, z: 1e9 };
   }
 
@@ -471,12 +473,22 @@ export class Grounds {
       let nl = 0;
       // police: nearest first, so the model slots go to the vans you can see best
       const order = S.police && PD && PD.ready ? this.#byDistance(S, x, z) : null;
+      // police models still loading (they load on the loading screen): draw
+      // no police car rather than the old van; the van only if they failed
+      if (S.police && PD && !PD.ready && !PD.failed) {
+        for (const m of S.hi) m.count = 0;
+        if (S.lo) S.lo[0].count = 0;
+        continue;
+      }
       for (let j = 0; j < S.list.length; j++) {
         const i = order ? order[j] : j;
         const c = S.list[i];
         const d2 = (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z);
         if (d2 > far2) continue;
-        if (order && d2 < near2 && PD.push(i % 2, S.mats[i], false)) continue;
+        if (order) {
+          PD.push(i % 2, S.mats[i], false, 0, d2 < near2);
+          continue;
+        }
         if (d2 < near2 || !S.lo) {
           for (const m of S.hi) {
             m.setMatrixAt(nh, S.mats[i]);
