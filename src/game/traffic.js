@@ -139,6 +139,12 @@ function slotOf(gx, gz) {
   return (Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663)) & (SLOTS - 1);
 }
 const LANE = 2.1;
+// No car may pop in or out where you can see it (owner, 2 Dec 2026: cars kept
+// appearing / disappearing at robots). Respawns and the far "density" share
+// only change while a car is out of the camera view and past these distances.
+const POP_MIN = 150; // m: nearest a car may respawn / be despawned
+const HIDE_FAR = 200; // m: a far car may join the not-drawn share past this, out of view
+const SHOW_NEAR = 170; // m: ... and leaves it inside this (out of view), or inside 130 m always
 
 export class Traffic {
   constructor(roads, hf, rng, px, pz) {
@@ -178,8 +184,10 @@ export class Traffic {
     this._bB = { x: 0, z: 0, hx: 0, hz: 1, vx: 0, vz: 0, len: 0, wid: 0, mass: 1, dx: 0, dz: 0, ivx: 0, ivz: 0, w: 0 };
     this.cops = new Array(16).fill(null);
     this.copsN = 0;
-    // police cars (police.js): the nearest few draw the TRELLIS.2 Polo / Hilux
-    this.police = new PoliceDraw(this.group, policeNearCap(), 'traffic-police');
+    // police cars (police.js): every cop draws the TRELLIS.2 Polo / Hilux GLB,
+    // the nearest few at full detail and the rest as its far LOD (same GLB)
+    this.police = new PoliceDraw(this.group, policeNearCap(), 'traffic-police', 32);
+    this.copLog = null; // tests: set to [] to record how each drawn cop was drawn per frame
     this.pullJob = null; // the one police pull-over running (cop + car, both on the shoulder)
     this.pullCd = 20; // s until the next pull-over may start
     this.pullRate = 0.02; // chance per second a cop on a suitable road starts one
@@ -393,6 +401,8 @@ export class Traffic {
       paint: hdPaint(kind, this.rng),
       pol,
       lights,
+      hid: false, // in the not-drawn far share (density < 1); changes only out of view, see POP_MIN
+      polNear: false, // holds a full-model police slot (police.js), sticky so the nearest few don't swap every frame
       pull: 0, // police pull-over: 1 = moving onto the shoulder, 2 = stopped there, 3 = rejoining
       pullT: F0,
       inLaneStop: F0, // seconds stopped inside a lane (tests)
@@ -405,9 +415,17 @@ export class Traffic {
     return LANE;
   }
 
+  // Respawn a car elsewhere. Only where you can't see it appear: at least
+  // POP_MIN from the player, outside the camera view, and not in a queue at a
+  // robot (no signal within 40 m ahead). Returns false (car left as it is,
+  // tried again later) when no such spot turned up.
   #relocate(car, px, pz) {
-    const fresh = this.#makeCar(car.type, px, pz, 220); // respawn out of sight
-    if (!fresh) return;
+    let fresh = null;
+    for (let k = 0; k < 3 && !fresh; k++) {
+      const f = this.#makeCar(car.type, px, pz, 220);
+      if (f && this.#spawnOk(f, px, pz)) fresh = f;
+    }
+    if (!fresh) return false;
     const id = car.id;
     const rec = car.crashRec;
     const nb = car.nextBuf;
@@ -415,6 +433,26 @@ export class Traffic {
     car.id = id;
     car.crashRec = rec;
     car.nextBuf = nb;
+    return true;
+  }
+
+  #spawnOk(f, px, pz) {
+    const pp = pointAlong(f.edge.road, f.dir, f.dist, this._spawnPt || (this._spawnPt = { x: 0, z: 0, fx: 0, fz: 1 }));
+    const x = pp.x + pp.fz * f.lane;
+    const z = pp.z - pp.fx * f.lane;
+    if (hyp(x - px, z - pz) < POP_MIN || this.hf.isWater(x, z)) return false;
+    if (this.#inView(x, z, this.hf.heightAt(x, z))) return false;
+    if (this.props && this.props.signalAhead(x, z, pp.fx, pp.fz, 40)) return false;
+    return true;
+  }
+
+  // Camera view test (main.js sets this.camera; the frustum is made once per
+  // update). A car-sized sphere, so a car half on screen counts as seen.
+  #inView(x, z, y) {
+    if (!this._frOk) return false;
+    const S = this._frS;
+    S.center.set(x, y + 1, z);
+    return this._fr.intersectsSphere(S);
   }
 
   // Pick the edge after this one (once, ahead of time, so the car can get
@@ -884,9 +922,8 @@ export class Traffic {
     // a cop caught in a jam that is not clearing (wreck / gridlock, not a
     // robot) and well away from the player leaves the map and comes back
     // elsewhere, so police vans never stand for minutes in a live lane
-    if (car.cop && !car.pull && car.stuck > 12 && car.v < 0.5 && car.why !== 'sig' && hyp(car.px - this._px, car.pz - this._pz) > 160) {
-      this.#relocate(car, this._px, this._pz);
-      return;
+    if (car.cop && !car.pull && car.stuck > 12 && car.v < 0.5 && car.why !== 'sig' && hyp(car.px - this._px, car.pz - this._pz) > 160 && !this.#inView(car.px, car.pz, car.py)) {
+      if (this.#relocate(car, this._px, this._pz)) return;
     }
 
     // stuck behind something slow: hoot, then overtake when there's a lane
@@ -974,29 +1011,36 @@ export class Traffic {
     }
   }
 
-  // Squared distance of the n-th nearest cop inside the police draw range.
-  #policeCut2(px, pz) {
+  // Mark the cops that get the full police model this frame (car.polNear):
+  // the nearest few inside the police draw range, from last frame's spots.
+  // A cop that already has a slot keeps it unless another is clearly nearer
+  // (its distance counts 20 % less), so two cops at about the same distance
+  // don't trade full model / far LOD back and forth every frame.
+  #policeNear(px, pz) {
     const n = Math.min(8, policeNearCap());
     const r2 = policeNearDist() ** 2;
-    const near = this._polNear || (this._polNear = new Float64Array(8));
-    near.fill(Infinity);
+    const best = this._polBest || (this._polBest = new Float64Array(8));
+    const who = this._polWho || (this._polWho = new Array(8).fill(null));
+    best.fill(Infinity);
+    for (let k = 0; k < 8; k++) who[k] = null;
     for (let i = 0; i < this.copsN; i++) {
       const c = this.cops[i];
       const d2 = (c.px - px) * (c.px - px) + (c.pz - pz) * (c.pz - pz);
-      if (d2 > r2) continue;
-      // insertion into the sorted list of the n nearest
+      const held = c.polNear;
+      c.polNear = false;
+      if (d2 > (held ? r2 * 1.21 : r2)) continue;
+      const sc = held ? d2 * 0.64 : d2;
       let k = n - 1;
-      if (d2 >= near[k]) continue;
-      while (k > 0 && near[k - 1] > d2) {
-        near[k] = near[k - 1];
+      if (sc >= best[k]) continue;
+      while (k > 0 && best[k - 1] > sc) {
+        best[k] = best[k - 1];
+        who[k] = who[k - 1];
         k--;
       }
-      near[k] = d2;
+      best[k] = sc;
+      who[k] = c;
     }
-    let cut = -1;
-    for (let k = 0; k < n; k++) if (near[k] < Infinity) cut = near[k];
-    // + a margin: these are last frame's positions, the cars move before they are drawn
-    return cut < 0 ? -1 : (Math.sqrt(cut) + 2.5) ** 2;
+    for (let k = 0; k < n; k++) if (who[k]) who[k].polNear = true;
   }
 
   // Tests: how long cops / pulled-over cars sit stopped INSIDE a lane.
@@ -1413,6 +1457,18 @@ export class Traffic {
     this.pullCd -= dt;
     this._px = px;
     this._pz = pz;
+    this._frOk = false;
+    if (this.camera) {
+      if (!this._fr) {
+        this._fr = new THREE.Frustum();
+        this._frM = new THREE.Matrix4();
+        this._frS = new THREE.Sphere(new THREE.Vector3(), 4);
+      }
+      this.camera.updateMatrixWorld();
+      this._frM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+      this._fr.setFromProjectionMatrix(this._frM);
+      this._frOk = true;
+    }
     const blinkOn = this.time % 0.8 < 0.42;
     if (!this.ids) {
       this.ids = true;
@@ -1431,10 +1487,13 @@ export class Traffic {
     if (this.pullLog) this.#stopWatch(dt);
 
     let li = 0;
-    // police: the nearest few cops draw the full Polo / Hilux model
+    // police: every cop draws the Polo / Hilux GLB (nearest few at full
+    // detail, the rest its far LOD); the code-made van only if the GLBs failed
     const pol = this.police;
     pol.begin(dt);
-    const polCut2 = pol.ready ? this.#policeCut2(px, pz) : -1;
+    if (pol.ready) this.#policeNear(px, pz);
+    const polOld = !pol.ready && pol.failed; // models failed to load: old van
+    const clog = this.copLog;
     let bi = 0;
     // budget phones: full HD model for the nearest few cars only
     const hdCut2 = hdNearCut2(this.buckets, px, pz, GFX.caps.hdCars);
@@ -1453,11 +1512,13 @@ export class Traffic {
           const c = car.crash;
           // tidy up wrecks once they're well behind you
           const far = hyp(c.x - px, c.z - pz);
-          if ((c.t > 25 && far > 140) || far > 800 || c.t > 120) {
-            car.crash = null;
-            car.dmg = 0;
-            car.blink = 0;
-            this.#relocate(car, px, pz);
+          // (only once it is out of view and past POP_MIN: no wreck vanishes in front of you)
+          if (far > 800 || (c.t > 25 && far > POP_MIN && !this.#inView(c.x, c.z, c.y !== undefined ? c.y : car.py))) {
+            if (this.#relocate(car, px, pz)) {
+              car.crash = null;
+              car.dmg = 0;
+              car.blink = 0;
+            }
           }
         }
         if (car.crash) {
@@ -1479,8 +1540,10 @@ export class Traffic {
           const pp = pointAlong(car.edge.road, car.dir, car.dist, this._pp);
           let rx = pp.x + pp.fz * car.lane;
           let rz = pp.z - pp.fx * car.lane;
-          if (this.hf.isWater(rx, rz) || hyp(rx - px, rz - pz) > 800 - 440 * (this.busy || 0)) {
-            this.#relocate(car, px, pz);
+          const away = hyp(rx - px, rz - pz);
+          // far car: respawn nearer, but only out of view (the radius shrinks
+          // when the area gets busy, which must not wipe cars you can see)
+          if ((this.hf.isWater(rx, rz) || (away > 800 - 440 * (this.busy || 0) && (away > 800 || !this.#inView(rx, rz, car.py)))) && this.#relocate(car, px, pz)) {
             pointAlong(car.edge.road, car.dir, car.dist, pp);
             rx = pp.x + pp.fz * car.lane;
             rz = pp.z - pp.fx * car.lane;
@@ -1532,8 +1595,19 @@ export class Traffic {
         }
         // performance safety: at density < 1 a share of the FAR cars is not
         // drawn (still driven, so nothing pops or ghosts near the player)
+        // The share is per car with hysteresis and only changes out of view
+        // (the frame-rate guard moves density up and down every few seconds;
+        // a fixed 110 m line used to flick queued cars at robots on and off)
         const dens = this.density ?? 1;
-        const hide = dens < 0.999 && (car.id % 20) >= dens * 20 && (cx - px) * (cx - px) + (cz - pz) * (cz - pz) > 12100;
+        const want = dens < 0.999 && (car.id % 20) >= dens * 20;
+        if (want || car.hid) {
+          const d = Math.sqrt((cx - px) * (cx - px) + (cz - pz) * (cz - pz));
+          const seen = this.#inView(cx, cz, y);
+          if (car.hid) {
+            if (d < 130 || (!seen && (!want || d < SHOW_NEAR))) car.hid = false;
+          } else if (want && d > HIDE_FAR && !seen) car.hid = true;
+        }
+        const hide = car.hid;
         if (!car.dmg) {
           // upright car: yaw about Y + position, written straight into the
           // matrix (no Vector3/Quaternion calls boxing numbers per car)
@@ -1572,12 +1646,26 @@ export class Traffic {
           const me = this.matrix.elements;
           for (let q = 0; q < 11; q++) me[q] = 0;
         }
+        if (!hd && car.cop && !polOld) {
+          // (non-HD fallback types) the cop draws the police GLB; its old
+          // code-made parts collapse to a point like a hidden car
+          if (!hide && pol.ready) pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, car.polNear);
+          const me = this.matrix.elements;
+          for (let q = 0; q < 11; q++) me[q] = 0;
+        }
         for (let pi = 0; pi < parts.length; pi++) parts[pi].setMatrixAt(i, this.matrix);
         if (hd) {
           for (let pi = 0; pi < hd.always.length; pi++) hd.always[pi].setMatrixAt(i, this.matrix);
           if (hide) continue;
           const nd2 = (cx - px) * (cx - px) + (cz - pz) * (cz - pz);
-          if (car.cop && nd2 <= polCut2 && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37)) {
+          if (clog && car.cop && polOld) clog.push(car.id, 'van', Math.round(Math.sqrt(nd2)));
+          if (car.cop && !polOld) {
+            // never the code-made van while the GLBs are loading or loaded:
+            // until they are in (they load on the loading screen) the cop is
+            // simply not drawn
+            const near = car.polNear || (car.crash !== null && nd2 < policeNearDist() ** 2);
+            const how = pol.ready && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, near) ? (pol.lastNear ? 'glb' : 'glb-far') : 'hidden';
+            if (clog) clog.push(car.id, how, Math.round(Math.sqrt(nd2)));
             car.wx = NaN; // wheels are part of the model (static)
           } else if (nd2 < hd.near2 && nd2 <= hdCut2) {
             hd.hi.setMatrixAt(hd.ni, this.matrix);

@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node scripts/serve.mjs",
     "build:data": "node scripts/build-data.mjs",
-    "test": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node scripts/check-physics.mjs && node scripts/check-story.mjs && node scripts/check-split.mjs && node scripts/check-route.mjs && node scripts/check-names.mjs",
+    "test": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node scripts/check-physics.mjs && node scripts/check-story.mjs && node scripts/check-split.mjs && node scripts/check-route.mjs && node scripts/check-names.mjs && node scripts/check-police.mjs",
     "build:split": "node scripts/build-split.mjs"
   },
   "keywords": [],

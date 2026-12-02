@@ -18,6 +18,7 @@ import { WORLD } from './world/worldLight.js';
 import { buildLandmarks, MABHIDA } from './world/landmarks.js';
 import { Vehicle } from './game/vehicle.js';
 import { loadCarModels, applyVehicleEnvironment } from './game/carModels.js';
+import { loadPoliceModels } from './game/police.js';
 import { Player } from './game/player.js';
 import { Bicycle } from './game/bicycle.js';
 import { TaxiRide } from './game/taxiRide.js';
@@ -276,7 +277,7 @@ async function main() {
   const tufts = new GrassTufts({ hf, roads, buildings, detail: osmDetail });
   setLoad(86, 'Polishing the cars…');
   await nextFrame();
-  await Promise.race([Promise.all([loadCarModels(), props.load(), SAFE ? loadHumans(undefined, ['male_casual_hoodie']) : loadHumans().then((lib) => (lib ? lib : loadPeople()))]), new Promise((r) => setTimeout(r, 20000))]);
+  await Promise.race([Promise.all([loadCarModels(), loadPoliceModels(), props.load(), SAFE ? loadHumans(undefined, ['male_casual_hoodie']) : loadHumans().then((lib) => (lib ? lib : loadPeople()))]), new Promise((r) => setTimeout(r, 20000))]);
 
   setLoad(90, 'Warming up the engine…');
   await nextFrame();
@@ -476,6 +477,7 @@ void main(){
   let streetLifeDelay = SAFE || !GFX.caps.streetLife ? Infinity : 4;
   const traffic = new Traffic(roads, hf, mulberry32(99117), vehicle.x, vehicle.z);
   traffic.props = props;
+  traffic.camera = camera; // spawns / despawns only out of view (traffic.js #inView)
   traffic.player = vehicle;
   traffic.playerActive = true;
   traffic.buildings = buildings;
