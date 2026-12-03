@@ -665,7 +665,13 @@ function buildE30() {
 
   // ---- dashboard: three sections; the one in front of the driver dips so
   // the cluster sits in its hooded recess
-  const dashProfile = [[0.6, 0.56], [0.6, 0.8], [0.635, 0.858], [0.71, 0.893], [WS - 0.03, 0.905], [WS, 0.885], [WS, 0.56]];
+  // 4 Dec (owner: "the dash is too long ... you can't see the bonnet"): the
+  // real E30 dash is short. Its top rolls down ~40 cm short of the glass onto
+  // a low windscreen-base shelf (DASH_END..WS), leaving a visible gap before
+  // the cowl line where the glass, the A-pillar feet and the bonnet meet.
+  const DASH_END = 0.78;
+  const COWL = 0.815; // height of the cowl line at the windscreen base (z = WS)
+  const dashProfile = [[0.6, 0.56], [0.6, 0.8], [0.635, 0.858], [0.69, 0.89], [0.725, 0.891], [0.75, 0.874], [0.77, 0.842], [DASH_END, 0.8], [DASH_END + 0.008, 0.76], [DASH_END + 0.008, 0.56]];
   const binLeft = D + 0.27;
   const binRight = D - 0.27;
   B.addM(dash, across(dashProfile, HW - binLeft, (HW + binLeft) / 2, 0.022), new THREE.Matrix4());
@@ -674,13 +680,18 @@ function buildE30() {
   // hood and the cluster sit 7 cm lower so the red bonnet shows over them
   const RW = dashWarp(0.07, 0.74, 0.1, 0.5, 0.58, 0.98, 1.1);
   B.warp = RW;
-  const binProfile = [[0.6, 0.56], [0.6, 0.78], [0.64, 0.823], [0.75, 0.83], [0.805, 0.832], [0.815, 0.9], [1.0, 0.905], [WS - 0.03, 0.905], [WS, 0.885], [WS, 0.56]];
+  const binProfile = [[0.6, 0.56], [0.6, 0.78], [0.64, 0.823], [0.75, 0.83], [0.805, 0.832], [0.815, 0.9], [0.85, 0.9], [0.88, 0.88], [0.91, 0.85], [0.92, 0.79], [0.92, 0.56]];
   B.addM(dash, across(binProfile, 0.54, D, 0.012), new THREE.Matrix4());
   // the hood over the cluster: a curved brow and two cheeks that run down
   // the dash, so the recess has proper side walls
   B.addM(dash, across([[0.665, 1.0], [0.682, 1.028], [0.72, 1.044], [0.85, 1.05], [0.94, 1.03], [0.94, 1.008], [0.85, 1.03], [0.725, 1.024], [0.692, 1.01], [0.678, 0.992]], 0.56, D, 0.006), new THREE.Matrix4());
-  for (const s of [-1, 1]) B.addM(dash, across([[0.598, 0.56], [0.598, 0.8], [0.633, 0.86], [0.666, 1.0], [0.94, 1.028], [1.02, 0.906], [1.02, 0.56]], 0.03, D + s * 0.27, 0.008), new THREE.Matrix4());
+  for (const s of [-1, 1]) B.addM(dash, across([[0.598, 0.56], [0.598, 0.8], [0.633, 0.86], [0.666, 1.0], [0.93, 1.028], [0.955, 0.9], [0.955, 0.56]], 0.03, D + s * 0.27, 0.008), new THREE.Matrix4());
   B.warp = null;
+  // the windscreen base past the dash: a low shelf, then the black glass
+  // edge whose top is the cowl line (COWL at WS) where the bonnet's rear
+  // edge and both A-pillar feet meet, as on the car
+  B.add(dash, slab(2 * HW - 0.02, 0.05, WS - DASH_END + 0.01, 0.01, 0.004), 0, 0.745, (DASH_END + WS) / 2);
+  B.add(black, slab(2 * HW - 0.02, COWL - 0.74, 0.02, 0.004, 0.002), 0, (COWL + 0.74) / 2, WS + 0.005);
   // glovebox lid seam and lock on the passenger side
   B.add(black, slab(0.42, 0.006, 0.006, 0.002, 0.001), 0.36, 0.64, 0.598);
   B.add(silver, slab(0.05, 0.016, 0.012, 0.004, 0.002), 0.36, 0.76, 0.6);
@@ -690,7 +701,7 @@ function buildE30() {
     for (let i = 0; i < 4; i++) B.add(trim, slab(0.115, 0.007, 0.012, 0.002, 0.001), s * 0.6, 0.815 + i * 0.016, 0.592);
   }
   // demister slots along the windscreen base
-  for (const s of [-1, 1]) B.add(black, slab(0.4, 0.004, 0.035, 0.002, 0.001), s * 0.36, 0.907, 1.06);
+  for (const s of [-1, 1]) B.add(black, slab(0.4, 0.004, 0.035, 0.002, 0.001), s * 0.3, 0.772, WS - 0.08);
   // the light switch knob left of the column, wiper/indicator stalks
   B.add(trim, new THREE.CylinderGeometry(0.022, 0.024, 0.03, 16), D + 0.33, 0.78, 0.6, Math.PI / 2);
 
@@ -784,7 +795,9 @@ function buildE30() {
 
   // ---- A-pillars (thin, upright), header, headliner, visors
   for (const s of [-1, 1]) {
-    const a = V(s * 0.672, BELT + 0.005, WS - 0.01);
+    // 4 Dec (owner: the left one floated): both feet come down to the cowl
+    // line, on the windscreen base beside the bonnet's rear corners
+    const a = V(s * 0.655, COWL - 0.02, WS + 0.005);
     const b = V(s * 0.612, ROOF - 0.01, HDR + 0.02);
     const len = a.distanceTo(b);
     const pg = new THREE.CapsuleGeometry(0.034, len, 4, 12);
@@ -831,12 +844,31 @@ function buildE30() {
 
   // ---- the outside you see: red bonnet, black cowl, parked wipers
   // long, crowned bonnet in glossy paint (fake reflection, cabinKit)
+  // 4 Dec: the E30's small V bonnet: its front corners draw back and in, so
+  // the centre leads (a curved V). It starts low on the cowl and its crown
+  // swells forward, so from the seat it reads as a proper curved panel past
+  // the dash instead of a thin red line.
   const bonnetPaint = bonnetMaterial(0xb01e23);
-  const bonnetMesh = new THREE.Mesh(bonnetGeo(1.5, WS + 0.06, 0.885, 2.36, 0.83, { crown: 0.03, nose: 0.045, side: 0.05 }), bonnetPaint);
+  // Its rear edge is a straight line on the cowl (the crown builds over the
+  // first ~35 cm), so glass base, pillar feet and bonnet line up.
+  const bg = bonnetGeo(1.5, WS + 0.01, COWL + 0.005, 2.36, 0.79, { crown: 0, nose: 0.05, side: 0.04 });
+  {
+    const p = bg.attributes.position;
+    const L = 2.36 - WS - 0.01;
+    for (let i = 0; i < p.count; i++) {
+      const xn = p.getX(i) / 0.75;
+      const t = (p.getZ(i) - WS - 0.01) / L;
+      const r = Math.min(1, t / 0.3);
+      p.setY(i, p.getY(i) + 0.055 * (1 - xn * xn) * r * (2 - r));
+      p.setX(i, p.getX(i) * (1 - 0.14 * t * t));
+      p.setZ(i, p.getZ(i) - 0.32 * xn * xn * t * t * t);
+    }
+    bg.computeVertexNormals();
+  }
+  const bonnetMesh = new THREE.Mesh(bg, bonnetPaint);
   bonnetMesh.matrixAutoUpdate = false;
   g.add(bonnetMesh);
-  B.add(black, slab(1.44, 0.02, 0.13, 0.01, 0.006), 0, 0.88, WS + 0.07);
-  for (const x of [0.34, -0.28]) B.add(black, slab(0.5, 0.012, 0.016, 0.004, 0.002), x, 0.893, WS + 0.06, 0, 0.08);
+  for (const x of [0.34, -0.28]) B.add(black, slab(0.5, 0.012, 0.016, 0.004, 0.002), x, COWL + 0.02, WS + 0.05, 0, 0.08);
 
   // ---- steering column and the four-spoke sport wheel
   // (the wheel sits 4 cm lower than before, under the lowered cluster)
