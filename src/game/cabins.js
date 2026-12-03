@@ -1023,7 +1023,12 @@ export function buildGolf7() {
     HW: 0.78,
     BELT: 1.1,
     ROOF: 1.66,
-    WS: { by: 1.08, bz: 1.25, ty: 1.66, tz: 0.4, bw: 0.7, tw: 0.62 },
+    // A-pillar feet out wide and back beside the doors' front corners (3 Dec,
+    // owner: the right pillar cut the screen in half, ending in the wheel):
+    // with the Golf's wide driver FOV the right pillar now comes down just
+    // right of the wheel's rim, the left one near the left screen edge, and
+    // the glass reads as one wide pane
+    WS: { by: 1.14, bz: 0.82, ty: 1.66, tz: 0.4, bw: 0.84, tw: 0.62 },
     BP: -0.36,
     back: -1.5,
     floor: 0.42,
@@ -1109,9 +1114,18 @@ export function buildGolf7() {
   B.add(M.plastic, slab(faceW + 0.05, faceH + 0.045, 0.07, 0.03, 0.01), 0x141517, FX, FY - nY * 0.04, FZ - nZ * 0.04, FRX);
   const hood = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, Math.PI / 2, Math.PI);
   B.add(M.plastic, hood, 0x18191b, FX, FY + (faceH / 2) * Math.cos(FRX) + 0.004, FZ + 0.035, Math.PI / 2 + FRX * 0.3, 0, 0, faceW / 2 + 0.035, 0.15, 0.05);
-  // bonnet (car colour) from the windscreen base, black cowl
-  const paint = addBonnet(g, 1.5, 1.24, 1.08, 2.2, 1.02, { crown: 0.035, nose: 0.06, side: 0.06 }, 0xf2f2f0);
-  B.add(M.plastic, slab(1.38, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.08, 1.24, 0.15);
+  // bonnet (car colour) from the windscreen base, black cowl. 3 Dec (owner:
+  // the long narrow bonnet read as a V / a hump in the road): short and
+  // wider than the body so, at the Golf's wide FOV, its front edge is a
+  // gentle arch spanning the view just over the dash, like the target;
+  // its outer ends hide behind the pillars and doors, its rear edge low
+  // under the dash top (no road showing between them). No fake sky band (its
+  // dark stripes made the strip read as grey road): an even glow in the
+  // car's own colour (dimmed with the fill at night), the crown shading it
+  const paint = addBonnet(g, 2.5, 1.2, 0.98, 1.75, 1.06, { crown: 0.05, nose: 0.025, side: 0.08 }, 0xf2f2f0);
+  paint.emissiveMap = null;
+  g.getObjectByName('bonnet').onBeforeRender = () => paint.emissive.copy(paint.color).multiplyScalar(0.55);
+  B.add(M.plastic, slab(1.66, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.1, 1.24, 0.15);
   B.into(g);
 
   // ---- live cluster: white dials, red needles, a small display between
