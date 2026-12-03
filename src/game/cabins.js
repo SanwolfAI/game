@@ -944,6 +944,67 @@ export function buildHilux(variant = 'hilux') {
 // the Polo); the generated TRELLIS.2 dash is no longer used. FOV 70 for this
 // car only (seat.js default per cabin).
 // ---------------------------------------------------------------------------
+// Golf 7 centre screen picture (static): a map with roads, the blue route
+// and the car arrow on the left two thirds, a radio/media strip on the right.
+function drawGolfScreen(g, W, H) {
+  g.fillStyle = '#0b0d10';
+  g.fillRect(0, 0, W, H);
+  const mw = 170;
+  g.fillStyle = '#1b2026';
+  g.fillRect(4, 4, mw - 6, H - 8);
+  g.fillStyle = '#20302a';
+  g.fillRect(14, 12, 46, 30);
+  g.fillRect(110, 78, 50, 38);
+  g.fillStyle = '#1d2a3a';
+  g.fillRect(118, 10, 44, 22);
+  g.strokeStyle = '#4a525c';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(4, 64); g.lineTo(166, 58);
+  g.moveTo(70, 4); g.lineTo(84, 124);
+  g.moveTo(10, 110); g.quadraticCurveTo(60, 90, 120, 120);
+  g.stroke();
+  g.lineWidth = 2;
+  g.strokeStyle = '#353c45';
+  g.beginPath();
+  g.moveTo(30, 4); g.lineTo(36, 124);
+  g.moveTo(130, 4); g.lineTo(120, 124);
+  g.moveTo(4, 30); g.lineTo(166, 26);
+  g.stroke();
+  g.strokeStyle = '#3d9bff';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(82, 124); g.lineTo(77, 62); g.lineTo(162, 58);
+  g.stroke();
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.moveTo(80, 92); g.lineTo(72, 108); g.lineTo(80, 103); g.lineTo(88, 108);
+  g.closePath();
+  g.fill();
+  // media strip: album square, two bars, a progress line, three buttons
+  g.fillStyle = '#2a3d55';
+  g.fillRect(180, 12, 66, 44);
+  g.fillStyle = '#8ab8e8';
+  g.fillRect(200, 22, 26, 24);
+  g.fillStyle = '#c9ced6';
+  g.fillRect(180, 64, 60, 5);
+  g.fillStyle = '#6c737d';
+  g.fillRect(180, 74, 44, 4);
+  g.fillStyle = '#3a4048';
+  g.fillRect(180, 88, 66, 3);
+  g.fillStyle = '#3d9bff';
+  g.fillRect(180, 88, 28, 3);
+  g.fillStyle = '#9aa1ab';
+  for (const x of [188, 213, 238]) {
+    g.beginPath();
+    g.arc(x, 108, 6, 0, Math.PI * 2);
+    g.fill();
+  }
+  // thin top status line
+  g.fillStyle = '#2b3138';
+  g.fillRect(0, 0, W, 3);
+}
+
 export function buildGolf7() {
   const g = new THREE.Group();
   g.name = 'cabinGolf7';
@@ -984,30 +1045,54 @@ export function buildGolf7() {
   const M = mats('e30-check', 'carpet');
   const B = new Baker();
   shell(B, M, S);
-  // ---- dashboard: one low dark charcoal moulding from the cabin to the
-  // windscreen base, a gently rounded top (under the eye-to-bonnet line)
-  const CHAR = 0x1c1d1f;
-  const prof = [[0.88, 0.6], [0.87, 0.88], [0.86, 0.96], [0.88, 1.01], [0.93, 1.045], [1.0, 1.065], [1.1, 1.072], [1.2, 1.07], [1.25, 1.055], [1.26, 1.03], [1.26, 0.6]];
-  dashboard(B, M, CHAR, prof, prof, HX, 0.42, S.HW + 0.02);
-  // passenger side: a soft upper panel line and the glovebox lid outline
-  B.add(M.plastic, slab(0.6, 0.006, 0.006, 0.002, 0.001), 0x0f1011, 0.36, 0.955, 0.866);
-  B.add(M.plastic, slab(0.48, 0.19, 0.016, 0.02, 0.006), 0x232427, 0.36, 0.8, 0.874);
-  for (const y of [0.9, 0.705]) B.add(M.plastic, slab(0.5, 0.006, 0.006, 0.002, 0.001), 0x0c0d0e, 0.36, y, 0.866);
-  B.add(M.metal, slab(0.08, 0.016, 0.01, 0.004, 0.002), 0x3a3c40, 0.36, 0.875, 0.865);
-  // centre block: a raised panel with two slim vents over the screen, the
-  // climate panel and three knobs under it
-  B.add(M.plastic, slab(0.32, 0.34, 0.03, 0.03, 0.01), 0x26272a, 0.05, 0.86, 0.862, -0.18);
-  for (const x of [-0.04, 0.14]) {
-    B.add(M.plastic, slab(0.13, 0.05, 0.02, 0.008, 0.004), 0x0d0e10, x, 0.985, 0.85, -0.2);
-    for (let i = 0; i < 3; i++) B.add(M.plastic, slab(0.12, 0.005, 0.008, 0.002, 0.001), 0x2c2d30, x, 0.97 + i * 0.015, 0.843, -0.2);
-  }
-  B.add(M.metal, slab(0.24, 0.13, 0.02, 0.014, 0.005), 0x0a0b0d, 0.05, 0.875, 0.842, -0.2);
-  B.add(M.plastic, slab(0.24, 0.08, 0.04, 0.02, 0.01), 0x1e1f22, 0.05, 0.75, 0.835, -0.32);
-  for (const kx of [-0.075, 0, 0.075]) B.add(M.plastic, new THREE.CylinderGeometry(0.02, 0.022, 0.024, 12), 0x121316, 0.05 + kx, 0.75, 0.81, Math.PI / 2 - 0.32, 0, 0);
-  // vents at each end
-  for (const x of [0.62, -0.64]) B.add(M.plastic, slab(0.1, 0.05, 0.02, 0.01, 0.004), 0x0d0e10, x, 0.99, 0.865, -0.2);
+  // ---- dashboard. 3 Dec 2026 (owner, with the Golf reference picture): a
+  // mid/dark grey soft-touch moulding (no grain photo), and the details of
+  // the reference painted onto flat panels on it from one 1024x512 atlas cut
+  // from our own generated reference (src/assets/interior/golf7-dash.jpg):
+  // passenger vent, chrome trim strip and glovebox; the centre stack (twin
+  // vents with the hazard button, the screen in its gloss bezel with buttons
+  // each side, the climate panel with three knobs); the driver's outer vent
+  // and the light switch. DK is the panels' (linear) vertex grey: it sets how
+  // bright the painted parts read, and the moulding's own colour matches the
+  // atlas's dash grey times DK so the panel edges disappear.
+  const DK = 0.11;
+  const DASH = new THREE.Color(0.03, 0.03, 0.031);
+  const Md = { ...M, plastic: cabinMaterial(null, 0, 0.5) };
+  const Mt = cabinMaterial('golf7-dash', 0);
+  const panelGrey = new THREE.Color(DK, DK, DK);
+  // a flat panel facing the driver showing atlas pixels [u0, v0, u1, v1]
+  const panel = (w, h, px, x, y, z, rx = 0) => {
+    const geo = new THREE.PlaneGeometry(w, h);
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (px[0] + uv.getX(i) * (px[2] - px[0])) / 1024, 1 - (px[3] - uv.getY(i) * (px[3] - px[1])) / 512);
+    B.add(Mt, geo, panelGrey, x, y, z, rx, Math.PI, 0);
+  };
+  const prof = [[0.88, 0.6], [0.87, 0.88], [0.865, 0.94], [0.875, 0.99], [0.9, 1.03], [0.95, 1.055], [1.02, 1.068], [1.1, 1.072], [1.2, 1.07], [1.25, 1.055], [1.26, 1.03], [1.26, 0.6]];
+  dashboard(B, Md, DASH, prof, prof, HX, 0.42, S.HW + 0.02);
+  // passenger side: vent, chrome trim strip, glovebox with its handle
+  panel(0.6, 0.288, [0, 0, 512, 246], 0.43, 0.86, 0.862, 0.06);
+  // driver's outer vent and the light switch, right of the wheel
+  panel(0.105, 0.173, [768, 0, 868, 165], -0.715, 0.915, 0.861);
+  // ---- centre stack: a shallow pod standing a little proud of the dash top
+  // so its screen sits high, above the HUD's button row on a phone
+  const SCX = 0.03;
+  const SCR = 0.25; // top tipped away from the driver
+  const PW = 0.25;
+  const PH = 0.276; // atlas stack 256 x 253 px
+  const PY = 1.03; // pod face centre
+  const PZ = 0.85;
+  const cr = Math.cos(SCR);
+  const sr = Math.sin(SCR);
+  B.add(Md.plastic, slab(PW + 0.03, PH + 0.02, 0.16, 0.025, 0.012), DASH, SCX, PY - sr * 0.083, PZ + cr * 0.083, SCR);
+  panel(PW, PH, [512, 0, 768, 253], SCX, PY, PZ, SCR);
+  // a point on the pod face: v from the face centre up its slope
+  const onFace = (v) => [PY + v * cr, PZ + v * sr];
+  // screen glass in the atlas: x 570..712, y 78..166 of the 256 x 253 stack
+  const SCW = (142 / 256) * PW;
+  const SCH = (88 / 253) * PH;
+  const [SCY, SCZ] = onFace(((253 / 2 - 122) / 253) * PH);
   // ---- centre console with the gear lever
-  B.add(M.plastic, slab(0.2, 0.2, 0.86, 0.05, 0.02), 0x1f2023, 0.05, 0.55, 0.42);
+  B.add(Md.plastic, slab(0.2, 0.2, 0.86, 0.05, 0.02), DASH, SCX, 0.55, 0.42);
   B.add(M.metal, new THREE.CylinderGeometry(0.008, 0.009, 0.1, 8), 0xa7acb2, 0.05, 0.72, 0.52, -0.15);
   B.add(M.leather, new THREE.SphereGeometry(0.03, 12, 8), 0x1a1a1c, 0.05, 0.78, 0.51, 0, 0, 0, 1, 1.15, 1);
   // ---- instrument pod: two big round dials under a hood, directly behind
@@ -1041,8 +1126,15 @@ export function buildGolf7() {
   const lcd = new LiveScreen(256, 80, drawLCD({ bg: '#0a0a0c', fg: '#ffffff', dim: '#c8c8cc' }), 15);
   face.add(glowFace(0.06, 0.019, lcd.tex, u(320), v(250), 0.0015, 0, 0, 0));
 
+  // the lit screen: a simple map with a route and a radio strip (no text,
+  // no logos), 256x128, slightly dimmed so it glows softly at night
+  const scrTex = canvasTex(256, 128, drawGolfScreen);
+  const scr = glowFace(SCW, SCH, scrTex, SCX, SCY, SCZ - 0.002, SCR);
+  scr.material.color.setScalar(0.85);
+  g.add(scr);
+
   // round black three-spoke wheel, plain hub, no hands (as in the target)
-  const { column, wheel } = steering(g, M, S, { R: 0.19, tube: 0.021, spokes: [0, Math.PI, -Math.PI / 2], spokeW: 0.045, hub: [0.13, 0.11, 0.05], rimColor: 0x121214, hubColor: 0x18191b, hands: false });
+  const { column, wheel } = steering(g, M, S, { R: 0.19, tube: 0.021, spokes: [0, Math.PI, -Math.PI / 2], spokeW: 0.045, hub: [0.13, 0.11, 0.05], rimColor: 0x121214, hubColor: 0x18191b, trimColor: 0x8d939b, buttons: true, hands: false });
   column.position.x = HX;
 
   baseUserData(g, S, {
