@@ -1,4 +1,4 @@
-golf7.glb and golf7-cabin.glb (Golf 7 Sport, exterior and right-hand-drive dashboard)
+golf7.glb (Golf 7 Sport, exterior)
 Golf 7 model generated with Microsoft TRELLIS.2 (MIT licence).
 Made with Microsoft TRELLIS.2 image-to-3D, https://github.com/microsoft/TRELLIS.2
 Licence of the tool and its outputs: MIT, https://github.com/microsoft/TRELLIS.2/blob/main/LICENSE

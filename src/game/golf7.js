@@ -6,22 +6,13 @@ import * as THREE from '../../vendor/three/three.module.js';
 //  - golf7.glb: body (one texture, its alpha = where the paint is, so Tune
 //    recolours only the paint), tinted glass, four wheels that spin/steer.
 //    Front = +Z, left = +X, wheels on y = 0, 4.26 m long.
-//  - golf7-cabin.glb: the right-hand-drive dashboard, console and seats,
-//    used by the driver view (cabins.js buildGolf7). Loaded with the car.
+//  The driver view is made in code (cabins.js buildGolf7, 3 Dec 2026).
 export const GOLF7 = {
   id: 'golf7',
   file: './src/assets/vehicles/golf7.glb',
-  cabinFile: './src/assets/vehicles/golf7-cabin.glb',
   title: 'Golf 7 Sport (TRELLIS.2)'
 };
 
-let cabinGltf = null;
-export function setGolf7Cabin(gltf) {
-  cabinGltf = gltf;
-}
-export function golf7CabinScene() {
-  return cabinGltf ? cabinGltf.scene : null;
-}
 
 // Paint through the texture's alpha mask: masked texels take the paint colour
 // (keeping the baked shading), the rest (lights, grille, trim) stay as made.

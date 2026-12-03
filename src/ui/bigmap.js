@@ -67,10 +67,10 @@ export class BigMap {
           People: Quaternius Ultimate Modular Men &amp; Women, CC0.<br>
           Benches, planters and bins: Poly Haven models by Kirill Sannikov, James Ray Cock and GurJas Studios (CC0).<br>
           Police Polo and Hilux models generated with Microsoft TRELLIS.2 (MIT licence), from the owner's own reference pictures; clean "POLICE" lettering, stripes and a plain star badge painted for this game (not the official SAPS emblem).<br>
-          Golf 7 model generated with Microsoft TRELLIS.2 (MIT licence), exterior and dashboard, from AI-made badge-free pictures (no logos or number plates).<br>
+          Golf 7 model generated with Microsoft TRELLIS.2 (MIT licence), exterior only, from AI-made badge-free pictures (no logos or number plates).<br>
           HD cars (Polo, E30 in traffic, Hilux, SAPS bakkie), wheels, made-up "ND" number plates, sky, clouds and street-light glow: made in code for this game (CC0).<br>
           Terrain: AWS Terrain Tiles (SRTM, NASA / Mapzen). Street-level reference: Mapillary contributors, CC BY-SA 4.0. Street imagery attributes derived from Mapillary (CC BY-SA) (house walls, roofs and fences per area).<br>
-          Car interiors (E30, Polo, Quantum, Hilux) with live dials and the Polo's map screen: made in code for this game (CC0); seat cloth, carpet, mats and plastic grain: Poly Haven textures leather_white, dirty_carpet, rubber_tiles, poly_wool_herringbone, jersey_melange, fabric_pattern_05 (CC0).<br>
+          Car interiors (E30, Polo, Quantum, Hilux, Golf 7) with live dials and the Polo's map screen: made in code for this game (CC0); seat cloth, carpet, mats and plastic grain: Poly Haven textures leather_white, dirty_carpet, rubber_tiles, poly_wool_herringbone, jersey_melange, fabric_pattern_05 (CC0).<br>
           Engine sounds (Freesound): Chevrolet Lacetti 1.4 recordings by AlexanderChe (CC0) for the Polo and traffic; Toyota Hilux diesel by Alex_hears_things (CC0) for the Quantum, Hilux and SAPS van; BMW Z3 start-up by Erdie and BMW M3 by ikbenraar (CC BY 4.0) for the gusheshe. Tyre noise and rain made in code.<br>
           Kenney City Kit Roads and Nature Kit (CC0). Textures: Poly Haven (CC0); HD pack: asphalt_02, brushed_concrete, concrete_pavers, sparse_grass, white_plaster_rough_01, red_brick_03, corrugated_iron_02 (polyhaven.com, CC0). SA road signs: SADC-RTSM drawings, Wikimedia Commons (public domain); direction boards drawn in-game in SARTSM style from OpenStreetMap names.
         </div>

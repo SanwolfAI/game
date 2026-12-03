@@ -150,7 +150,7 @@ export class CarMirrors {
   // Place the three mirrors on the car (vehicle space: front +Z, left +X) and
   // build the housings once per body size. lift raises everything for vans.
   #place(halfW, halfL, lift, eye, sp) {
-    const key = `${halfW.toFixed(2)}|${halfL.toFixed(2)}|${lift.toFixed(2)}|${sp.rearY}|${sp.wingY}|${sp.wingZ}|${sp.wingZL}`;
+    const key = `${halfW.toFixed(2)}|${halfL.toFixed(2)}|${lift.toFixed(2)}|${sp.rearY}|${sp.rearZ}|${sp.rearX}|${sp.rearScale}|${sp.wingY}|${sp.wingZ}|${sp.wingZL}|${sp.wingScale}`;
     if (key === this.layoutKey) return;
     this.layoutKey = key;
     const parts = [];
@@ -160,16 +160,21 @@ export class CarMirrors {
     const S = new THREE.Vector3(1, 1, 1);
     const P = new THREE.Vector3();
     // rear-view: top centre of the windscreen, angled toward the driver's eye
+    // optional per cabin (the Golf 7): rearX moves it across, rearScale and
+    // wingScale shrink the glass and housing (default 0, 1, 1: as before)
+    const rx = sp.rearX || 0;
+    const rs = sp.rearScale || 1;
     const r = this.m[0];
-    r.holder.position.set(0, sp.rearY + lift, sp.rearZ);
-    r.holder.rotation.set(-0.06, Math.atan2(-eye.x, 0.75) * 0.5, 0);
+    r.holder.position.set(rx, sp.rearY + lift, sp.rearZ);
+    r.holder.scale.setScalar(rs);
+    r.holder.rotation.set(-0.06, Math.atan2(rx - eye.x, 0.75) * 0.5, 0);
     r.holder.updateMatrix();
     bake(parts, slab(REAR.w + 0.022, REAR.h + 0.022, 0.035, 0.03, 0.008), r.holder.matrix.clone().multiply(M.makeTranslation(0, 0, 0.006)));
     // stalk up to the roof lining
-    const sl = Math.max(0.03, sp.roofY - sp.rearY - REAR.h / 2);
+    const sl = Math.max(0.03, sp.roofY - sp.rearY - (REAR.h * rs) / 2);
     const stalk = new THREE.CylinderGeometry(0.008, 0.011, sl, 8);
-    bake(parts, stalk, M.compose(P.set(0, sp.rearY + REAR.h / 2 + sl / 2 + lift, sp.rearZ + 0.02), Q.setFromEuler(E.set(0.25, 0, 0)), S));
-    bake(parts, slab(0.07, 0.022, 0.05, 0.01, 0.004), M.compose(P.set(0, sp.roofY - 0.008 + lift, sp.rearZ + 0.035), Q.identity(), S));
+    bake(parts, stalk, M.compose(P.set(rx, sp.rearY + (REAR.h * rs) / 2 + sl / 2 + lift, sp.rearZ + 0.02), Q.setFromEuler(E.set(0.25, 0, 0)), S));
+    bake(parts, slab(0.07, 0.022, 0.05, 0.01, 0.004), M.compose(P.set(rx, sp.roofY - 0.008 + lift, sp.rearZ + 0.035), Q.identity(), S));
     // wing mirrors: front corner of each door window, outside the glass
     for (const k of [1, 2]) {
       const o = this.m[k];
@@ -183,6 +188,7 @@ export class CarMirrors {
       // face back, turned in toward the driver's eye so the glass reads
       const toEye = Math.atan2(eye.x - x, z - eye.z);
       o.holder.rotation.set(0, -toEye * 0.7, 0);
+      o.holder.scale.setScalar(sp.wingScale || 1);
       o.holder.updateMatrix();
       const hm = o.holder.matrix;
       // housing: a deep rounded shell behind the glass, body-colour free
@@ -310,7 +316,7 @@ export class CarMirrors {
         // rear-view: look back through the cabin (interior shown, the outside
         // body hidden: from inside you only see its glass and pillars, which
         // the cockpit draws)
-        c.position.set(0, sp.rearY - 0.01 + lift, sp.rearZ - 0.03);
+        c.position.set(sp.rearX || 0, sp.rearY - 0.01 + lift, sp.rearZ - 0.03);
         if (vehicle.mesh) vehicle.mesh.visible = false;
         cockpit.visible = true;
         if (wheel) for (const w of wheel) w.visible = false;

@@ -33,6 +33,11 @@ function save() {
 const num = (v, d) => (Number.isFinite(v) ? v : d);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// the cabin's own default field of view (lim.fov, e.g. the Golf 7: 70), else 65
+export function defFov(lim) {
+  return lim && Number.isFinite(lim.fov) ? lim.fov : SEAT_FOV.def;
+}
+
 // lim: the cabin's { fwd, back, up, down } in metres (all positive): the eye
 // never reaches the wheel, the dash, the windscreen or the roof lining
 export function clampSeat(s, lim) {
@@ -40,7 +45,7 @@ export function clampSeat(s, lim) {
   return {
     f: Math.round(clamp(num(s && s.f, 0), -L.back, L.fwd) * 1000) / 1000,
     u: Math.round(clamp(num(s && s.u, 0), -L.down, L.up) * 1000) / 1000,
-    fov: Math.round(clamp(num(s && s.fov, SEAT_FOV.def), SEAT_FOV.min, SEAT_FOV.max))
+    fov: Math.round(clamp(num(s && s.fov, defFov(lim)), SEAT_FOV.min, SEAT_FOV.max))
   };
 }
 
@@ -56,14 +61,14 @@ export function setSeat(car, s, lim) {
   return c;
 }
 
-export function resetSeat(car) {
+export function resetSeat(car, lim) {
   delete load()[car];
   save();
-  return clampSeat(null);
+  return clampSeat(null, lim);
 }
 
-export function isDefault(s) {
-  return Math.abs(s.f) < 1e-4 && Math.abs(s.u) < 1e-4 && s.fov === SEAT_FOV.def;
+export function isDefault(s, lim) {
+  return Math.abs(s.f) < 1e-4 && Math.abs(s.u) < 1e-4 && s.fov === defFov(lim);
 }
 
 export { DEFAULT_LIMITS };

@@ -1,7 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { slab, across, Baker, cabinMaterial, shinyMaterial, canvasTex, LiveScreen, drawDial, addNeedle, buildWheel, addHands, glowFace, tubeMatrix, dashWarp, bonnetGeo, bonnetMaterial } from './cabinKit.js';
 import { gearLabel } from './drive.js';
-import { golf7CabinScene } from './golf7.js';
 
 // Driver-view cabins for the Polo Vivo, the Toyota Quantum taxi and the
 // Toyota Hilux bakkie (the E30 "gusheshe" lives in cockpit.js). Owner,
@@ -188,7 +187,7 @@ function steering(g, M, S, style) {
   wheel.name = 'steeringWheel';
   col.add(wheel);
   const W = buildWheel(style, { leather: M.leather, metal: M.metal });
-  addHands(W, style.R, M.leather, S.sleeve);
+  if (style.hands !== false) addHands(W, style.R, M.leather, S.sleeve);
   W.into(wheel);
   B.into(g);
   return { column: col, wheel };
@@ -418,14 +417,16 @@ function drawNav(g, W, H, d) {
 
 function simpleCluster(opts) {
   // two dials (speed, revs) with a small display between them
-  return canvasTex(1024, 300, (g, W, H) => {
+  // opts.W: a narrower canvas (the Golf's two big dials); fx: null leaves out
+  // the fuel and temperature strips
+  return canvasTex(opts.W || 1024, 300, (g, W, H) => {
     g.fillStyle = opts.bg;
     g.fillRect(0, 0, W, H);
     const S = Math.PI * 1.45;
-    drawDial(g, opts.sx, 152, opts.sr, { max: opts.speedMax, major: 20, minor: 10, sweep: S, numbers: (v) => (v % opts.every === 0 ? String(v) : ''), face: opts.face, tick: opts.tick, num: opts.num, glow: opts.glow, label: 'km/h', numSize: 0.16 });
-    drawDial(g, opts.rx, 152, opts.rr, { max: opts.rpmMax, major: 1, minor: 0.5, sweep: S, numbers: (v) => String(v), face: opts.face, tick: opts.tick, num: opts.num, glow: opts.glow, red: opts.red, label: 'x1000r/min', numSize: 0.17 });
+    drawDial(g, opts.sx, 152, opts.sr, { max: opts.speedMax, major: 20, minor: 10, sweep: S, numbers: (v) => (v % opts.every === 0 ? String(v) : ''), face: opts.face, tick: opts.tick, num: opts.num, glow: opts.glow, ring: opts.ring, label: 'km/h', numSize: 0.16 });
+    drawDial(g, opts.rx, 152, opts.rr, { max: opts.rpmMax, major: 1, minor: 0.5, sweep: S, numbers: (v) => String(v), face: opts.face, tick: opts.tick, num: opts.num, glow: opts.glow, ring: opts.ring, red: opts.red, label: 'x1000r/min', numSize: 0.17 });
     // fuel and temperature strips (static: the game has no fuel use yet)
-    for (const [x, frac, lo, hi, lab] of [[opts.fx, 0.72, '#ff7a1a', opts.tick, 'FUEL'], [opts.tx, 0.48, '#4b8ef0', '#e0321f', 'TEMP']]) {
+    for (const [x, frac, lo, hi, lab] of opts.fx == null ? [] : [[opts.fx, 0.72, '#ff7a1a', opts.tick, 'FUEL'], [opts.tx, 0.48, '#4b8ef0', '#e0321f', 'TEMP']]) {
       g.strokeStyle = '#2a2d33';
       g.lineWidth = 3;
       g.beginPath();
@@ -935,37 +936,47 @@ export function buildHilux(variant = 'hilux') {
 }
 
 // ---------------------------------------------------------------------------
-// Golf 7 Sport (2 Dec 2026): the dashboard, console and pedals are the
-// TRELLIS.2 model (golf7-cabin.glb, MIT); the shell (doors, roof, pillars,
-// tartan seats), the live cluster, the gear/odo display, the wheel and the
-// hands are the game's own, as in the other cabins. Right-hand drive.
+// Golf 7 Sport, right-hand drive. 3 Dec 2026 (owner, with a target picture):
+// the natural driver view: eye at a normal seated height and well forward,
+// a short, low, flat charcoal dash (bottom third of the screen) so the whole
+// white bonnet shows, the wheel low on the right with the twin dials above
+// its rim, thin A-pillars. Everything here is cabinKit (made in code, like
+// the Polo); the generated TRELLIS.2 dash is no longer used. FOV 70 for this
+// car only (seat.js default per cabin).
 // ---------------------------------------------------------------------------
-// golf7-cabin.glb space -> vehicle space: its steering hub (removed from the
-// file) sat at (-0.366, 0.493, -0.25); here the hub is at (D, 1.0, 0.48).
-// The file's dash top is already lowered ahead of the binnacle (bonnet view).
-const GOLF7_CABIN_AT = [0, 0.507, 0.73];
 export function buildGolf7() {
   const g = new THREE.Group();
   g.name = 'cabinGolf7';
-  const D = -0.366;
+  // RHD (+X = left): the seat 0.5 m right of centre, the eye 0.35 m, the
+  // wheel hub 0.58 m (column moved across after steering()): with the view
+  // turned in a little, the wheel and its two dials sit centre-right of a
+  // landscape phone, clear of the HUD's steering pad (bottom left) and the
+  // pedals and gear stack (bottom right), as in the owner's target picture
+  const D = -0.5;
+  const HX = -0.565;
+  const EYE_X = -0.35;
   const S = {
     D,
-    HW: 0.71,
+    // doors a little wider than the body (0.78): from the eye 0.35 m right
+    // the driver's door top otherwise ran across the wheel and dials
+    HW: 0.78,
     BELT: 1.1,
     ROOF: 1.66,
     WS: { by: 1.08, bz: 1.25, ty: 1.66, tz: 0.4, bw: 0.7, tw: 0.62 },
     BP: -0.36,
     back: -1.5,
     floor: 0.42,
-    dashZ: 0.62,
-    doorFront: 0.74,
-    seatZ: -0.2,
-    seatH: 0.7,
-    hub: [D, 1.0, 0.48],
+    dashZ: 0.86,
+    doorFront: 0.92,
+    seatZ: -0.1,
+    seatH: 0.72,
+    hub: [HX, 1.005, 0.785],
     colTilt: 0.42,
-    eye: [D, 1.33, 0.12],
+    eye: [EYE_X, 1.38, 0.2],
     sleeve: 0x2b2c30,
-    mirror: { rearY: 1.5, rearZ: 0.44, roofY: 1.64, wingY: 1.17, wingZ: 0.72, wingZL: 0.72, camZ: 0.62 },
+    // a small rear-view mirror high at the top centre of the view, smaller
+    // wing mirrors (mirrors.js rearX / rearScale / wingScale, Golf only)
+    mirror: { rearX: -0.32, rearY: 1.525, rearZ: 0.57, rearScale: 0.6, roofY: 1.64, wingY: 1.17, wingZ: 0.9, wingZL: 0.9, camZ: 0.72, wingScale: 0.75 },
     car: { idle: 820, redline: 6600, gears: 6 },
     odo: 61852,
     col: { pillar: 0x2b2c30, liner: 0x3b3b3e, trimDark: 0x18191b, door: 0x26272a, insert: 0x3d4048, sill: 0x161719, chrome: 0xc9ced4, floor: 0x202123, seat: 0x7a7a80, bolster: 0x1d1e21 }
@@ -973,49 +984,66 @@ export function buildGolf7() {
   const M = mats('e30-check', 'carpet');
   const B = new Baker();
   shell(B, M, S);
-  const ai = golf7CabinScene();
-  if (ai) {
-    // the generated dash, in the cabin's fill light (cabinKit), one draw call
-    ai.updateMatrixWorld(true);
-    const at = new THREE.Matrix4().makeTranslation(...GOLF7_CABIN_AT);
-    ai.traverse((o) => {
-      if (!o.isMesh) return;
-      const m = cabinMaterial(null, 0, 0.55);
-      m.vertexColors = false;
-      m.map = o.material.map;
-      m.emissiveMap = m.map;
-      m.color.setScalar(1.1);
-      const mesh = new THREE.Mesh(o.geometry, m);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.multiplyMatrices(at, o.matrixWorld);
-      mesh.name = 'golf7Dash';
-      g.add(mesh);
-    });
-  } else {
-    // golf7-cabin.glb missing: a plain moulded dash in its place
-    const prof = [[0.6, 0.6], [0.58, 0.9], [0.58, 1.0], [0.65, 1.09], [0.8, 1.12], [1.1, 1.08], [1.25, 1.07], [1.25, 0.6]];
-    dashboard(B, M, 0x2a2b2e, prof, prof, D, 0.42, S.HW + 0.02);
+  // ---- dashboard: one low dark charcoal moulding from the cabin to the
+  // windscreen base, a gently rounded top (under the eye-to-bonnet line)
+  const CHAR = 0x1c1d1f;
+  const prof = [[0.88, 0.6], [0.87, 0.88], [0.86, 0.96], [0.88, 1.01], [0.93, 1.045], [1.0, 1.065], [1.1, 1.072], [1.2, 1.07], [1.25, 1.055], [1.26, 1.03], [1.26, 0.6]];
+  dashboard(B, M, CHAR, prof, prof, HX, 0.42, S.HW + 0.02);
+  // passenger side: a soft upper panel line and the glovebox lid outline
+  B.add(M.plastic, slab(0.6, 0.006, 0.006, 0.002, 0.001), 0x0f1011, 0.36, 0.955, 0.866);
+  B.add(M.plastic, slab(0.48, 0.19, 0.016, 0.02, 0.006), 0x232427, 0.36, 0.8, 0.874);
+  for (const y of [0.9, 0.705]) B.add(M.plastic, slab(0.5, 0.006, 0.006, 0.002, 0.001), 0x0c0d0e, 0.36, y, 0.866);
+  B.add(M.metal, slab(0.08, 0.016, 0.01, 0.004, 0.002), 0x3a3c40, 0.36, 0.875, 0.865);
+  // centre block: a raised panel with two slim vents over the screen, the
+  // climate panel and three knobs under it
+  B.add(M.plastic, slab(0.32, 0.34, 0.03, 0.03, 0.01), 0x26272a, 0.05, 0.86, 0.862, -0.18);
+  for (const x of [-0.04, 0.14]) {
+    B.add(M.plastic, slab(0.13, 0.05, 0.02, 0.008, 0.004), 0x0d0e10, x, 0.985, 0.85, -0.2);
+    for (let i = 0; i < 3; i++) B.add(M.plastic, slab(0.12, 0.005, 0.008, 0.002, 0.001), 0x2c2d30, x, 0.97 + i * 0.015, 0.843, -0.2);
   }
+  B.add(M.metal, slab(0.24, 0.13, 0.02, 0.014, 0.005), 0x0a0b0d, 0.05, 0.875, 0.842, -0.2);
+  B.add(M.plastic, slab(0.24, 0.08, 0.04, 0.02, 0.01), 0x1e1f22, 0.05, 0.75, 0.835, -0.32);
+  for (const kx of [-0.075, 0, 0.075]) B.add(M.plastic, new THREE.CylinderGeometry(0.02, 0.022, 0.024, 12), 0x121316, 0.05 + kx, 0.75, 0.81, Math.PI / 2 - 0.32, 0, 0);
+  // vents at each end
+  for (const x of [0.62, -0.64]) B.add(M.plastic, slab(0.1, 0.05, 0.02, 0.01, 0.004), 0x0d0e10, x, 0.99, 0.865, -0.2);
+  // ---- centre console with the gear lever
+  B.add(M.plastic, slab(0.2, 0.2, 0.86, 0.05, 0.02), 0x1f2023, 0.05, 0.55, 0.42);
+  B.add(M.metal, new THREE.CylinderGeometry(0.008, 0.009, 0.1, 8), 0xa7acb2, 0.05, 0.72, 0.52, -0.15);
+  B.add(M.leather, new THREE.SphereGeometry(0.03, 12, 8), 0x1a1a1c, 0.05, 0.78, 0.51, 0, 0, 0, 1, 1.15, 1);
+  // ---- instrument pod: two big round dials under a hood, directly behind
+  // the wheel's top rim (seen through the wheel)
+  const FX = -0.585;
+  const FY = 1.07;
+  const FZ = 0.91;
+  const FRX = 0.34; // the face turned up toward the eye
+  const faceW = 0.42;
+  const faceH = (faceW * 300) / 640;
+  const nY = Math.sin(FRX);
+  const nZ = -Math.cos(FRX);
+  // housing behind the face, and a rounded hood over it
+  B.add(M.plastic, slab(faceW + 0.05, faceH + 0.045, 0.07, 0.03, 0.01), 0x141517, FX, FY - nY * 0.04, FZ - nZ * 0.04, FRX);
+  const hood = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, Math.PI / 2, Math.PI);
+  B.add(M.plastic, hood, 0x18191b, FX, FY + (faceH / 2) * Math.cos(FRX) + 0.004, FZ + 0.035, Math.PI / 2 + FRX * 0.3, 0, 0, faceW / 2 + 0.035, 0.15, 0.05);
   // bonnet (car colour) from the windscreen base, black cowl
   const paint = addBonnet(g, 1.5, 1.24, 1.08, 2.2, 1.02, { crown: 0.035, nose: 0.06, side: 0.06 }, 0xf2f2f0);
   B.add(M.plastic, slab(1.38, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.08, 1.24, 0.15);
   B.into(g);
 
-  // ---- live cluster over the generated one: white dials, red needles
-  const faceW = 0.3;
-  const faceH = (faceW * 300) / 1024;
-  const face = glowFace(faceW, faceH, simpleCluster({ bg: '#060607', face: ['#141416', '#060607'], tick: '#f4f4f4', num: '#ffffff', glow: '#ff3a2a', needle: '#ff2a1a', speedMax: 260, every: 40, rpmMax: 8, red: 6.6 / 8, sx: 330, sr: 128, rx: 694, rr: 128, fx: 100, tx: 924 }), D, 1.1, 0.565, 0.32);
+  // ---- live cluster: white dials, red needles, a small display between
+  const face = glowFace(faceW, faceH, simpleCluster({ W: 640, bg: '#060607', face: ['#1c1d21', '#08080a'], tick: '#f4f4f4', num: '#ffffff', glow: '#ffffff', ring: '#e6e8eb', needle: '#ff2a1a', speedMax: 260, every: 40, rpmMax: 8, red: 6.6 / 8, sx: 470, sr: 112, rx: 170, rr: 112, fx: null }), FX, FY, FZ, FRX);
   g.add(face);
   const needleMat = new THREE.MeshBasicMaterial({ color: 0xff2a1a, toneMapped: false });
-  const u = (px) => ((px - 512) / 1024) * faceW;
+  // revs on the left, speed on the right (as in the target)
+  const u = (px) => ((px - 320) / 640) * faceW;
   const v = (py) => ((150 - py) / 300) * faceH;
-  const speedNeedle = addNeedle(face, u(330), v(152), faceW * 0.11, 0.004, needleMat);
-  const revNeedle = addNeedle(face, u(694), v(152), faceW * 0.11, 0.004, needleMat);
+  const speedNeedle = addNeedle(face, u(470), v(152), faceW * 0.15, 0.006, needleMat);
+  const revNeedle = addNeedle(face, u(170), v(152), faceW * 0.15, 0.006, needleMat);
   const lcd = new LiveScreen(256, 80, drawLCD({ bg: '#0a0a0c', fg: '#ffffff', dim: '#c8c8cc' }), 15);
-  face.add(glowFace(0.066, 0.0206, lcd.tex, u(512), v(240), 0.0015, 0, 0, 0));
+  face.add(glowFace(0.06, 0.019, lcd.tex, u(320), v(250), 0.0015, 0, 0, 0));
 
-  // flat-bottomed sport wheel, red stitching
-  const { column, wheel } = steering(g, M, S, { R: 0.182, tube: 0.02, spokes: [0, Math.PI, -Math.PI / 2], spokeW: 0.04, hub: [0.12, 0.1, 0.05], flatBottom: true, rimColor: 0x161618, hubColor: 0x1b1c1f, trimColor: 0xc0392b, buttons: true });
+  // round black three-spoke wheel, plain hub, no hands (as in the target)
+  const { column, wheel } = steering(g, M, S, { R: 0.19, tube: 0.021, spokes: [0, Math.PI, -Math.PI / 2], spokeW: 0.045, hub: [0.13, 0.11, 0.05], rimColor: 0x121214, hubColor: 0x18191b, hands: false });
+  column.position.x = HX;
 
   baseUserData(g, S, {
     wheel,
@@ -1026,8 +1054,8 @@ export function buildGolf7() {
     speedMax: 260,
     rpmMax: 8000,
     paint,
-    lookDown: 1.2,
-    seat: { fwd: 0.1, back: 0.14, up: 0.1, down: 0.1 },
+    lookDown: 1.8,
+    seat: { fwd: 0.1, back: 0.14, up: 0.1, down: 0.1, fov: 70 },
     screens: [{ s: lcd, kind: 'lcd' }],
     hideInMirror: [column]
   });

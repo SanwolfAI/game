@@ -6,7 +6,7 @@ import { hdTrafficModel, hdPlayerModel, addPlayerPlates, smoothPlayerPaint, plat
 import { SMALL_CAR, prepareSmallCar } from './smallCar.js';
 import { splitWheels, addSlideDoor, cutSidePanel, HIACE_DOOR } from './bakedParts.js';
 import { MeshoptDecoder } from '../../vendor/three/libs/meshopt_decoder.module.js';
-import { GOLF7, prepareGolf7, setGolf7Cabin } from './golf7.js';
+import { GOLF7, prepareGolf7 } from './golf7.js';
 
 // Sketchfab cars (CC BY 4.0, credited in #model-credits), pre-optimised by
 // scripts/optimize-vehicles.mjs into src/assets/vehicles/*.glb.
@@ -270,13 +270,13 @@ async function loadCarModelsOnce() {
       smallCarGltf = gltf;
     })
     .catch((err) => console.warn(`[IZK] ${SMALL_CAR.title} unavailable, using the built-in car.`, err));
-  // Golf 7 Sport (golf7.js): meshopt-compressed body + its driver-view dashboard
+  // Golf 7 Sport (golf7.js): meshopt-compressed body (the driver view is cabinKit, cabins.js)
   const mo = new GLTFLoader();
   mo.setMeshoptDecoder(MeshoptDecoder);
-  const golf = Promise.all([mo.loadAsync(GOLF7.file), mo.loadAsync(GOLF7.cabinFile).catch(() => null)])
-    .then(([gltf, cabin]) => {
+  const golf = mo
+    .loadAsync(GOLF7.file)
+    .then((gltf) => {
       loaded.set(GOLF7.id, { gltf, src: { id: GOLF7.id, prepare: prepareGolf7 }, player: null, traffic: null });
-      if (cabin) setGolf7Cabin(cabin);
     })
     .catch((err) => console.warn(`[IZK] ${GOLF7.title} unavailable, using the built-in car.`, err));
   await Promise.all(
