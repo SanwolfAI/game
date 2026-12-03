@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three/three.module.js';
 import { clamp } from '../core/utils.js';
 import { buildVehicleMesh, vehicleType, VEHICLE_TYPES } from './models.js';
 import { playerCarModel, animateWheels } from './carModels.js';
+import { animateSlideDoor, openSlideDoor, closeSlideDoor, slideDoorOpen } from './bakedParts.js';
 import { CarLights, BEAM } from './carLights.js';
 import { WORLD } from '../world/worldLight.js';
 import { physicsFor, longStep, yawFor, STEER_RESPONSE } from './carPhysics.js';
@@ -322,6 +323,11 @@ export class Vehicle {
   // while the player is on foot so doors finish swinging after getting out.
   // rain: weather rain amount 0..1. Doors close by themselves once driving.
   animateParts(dt, rain) {
+    // Quantum: the sliding door (bakedParts.js) shuts once the taxi moves off
+    if (this.mesh && this.mesh.userData.slideDoor) {
+      if (this.speedKmh >= 3 && slideDoorOpen(this.mesh) > 0) closeSlideDoor(this.mesh);
+      animateSlideDoor(this.mesh, dt);
+    }
     const p = this.parts;
     if (!p) return;
     if (this.speedKmh >= 1 && p.anyDoorOpen) p.closeAll();
@@ -340,6 +346,13 @@ export class Vehicle {
     if (!this.parts || this.speedKmh >= 1) return;
     const side = (x - this.x) * Math.cos(this.yaw) - (z - this.z) * Math.sin(this.yaw) >= 0 ? 1 : -1;
     this.parts.openDoor(side, closeAfter);
+  }
+
+  // Taxi passengers getting on / off (fares.js): the Quantum's sliding door
+  // opens, stays open `hold` s, then shuts. Only when stopped.
+  taxiDoor(hold = 2.5) {
+    if (!this.mesh || this.speedKmh >= 3) return false;
+    return openSlideDoor(this.mesh, hold);
   }
 
   cycleLights() {

@@ -9,6 +9,7 @@ import { GFX } from '../core/gfx.js';
 import { WORLD } from '../world/worldLight.js';
 import { honkFar, crashSound } from './audio.js';
 import { POLICE_MODELS, PoliceDraw, policeNearCap, policeNearDist } from './police.js';
+import { doorwayMaterial, slideOffset } from './bakedParts.js';
 
 const PAINTS = ['#f2f2f0', '#c9ccd0', '#1d1f22', '#8c1d1d', '#1f3f7a', '#d8d2c0', '#5a6066', '#9a9ea3', '#2c5a3a', '#f2f2f0'].map((h) => new THREE.Color(h));
 
@@ -51,6 +52,68 @@ function lampGeometry() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
+}
+
+// Brake lamps: the two tail lamps again, brighter and a little bigger, for
+// cars that are braking or holding the brake in a queue (day and night).
+// One instanced additive draw for all traffic. Same layout as lampGeometry.
+function brakeGeometry() {
+  const quads = [
+    [0.6, 0.78, -2.29, 1, 0.1, 0.05, 0.3],
+    [-0.6, 0.78, -2.29, 1, 0.1, 0.05, 0.3],
+    [0.6, 0.78, -2.31, 0.8, 0.06, 0.03, 0.85],
+    [-0.6, 0.78, -2.31, 0.8, 0.06, 0.03, 0.85]
+  ];
+  const pos = [];
+  const col = [];
+  const uv = [];
+  for (const [x, y, z, r, g, b, s] of quads) {
+    const v = [
+      [x - s, y - s * 0.6],
+      [x + s, y - s * 0.6],
+      [x + s, y + s * 0.6],
+      [x - s, y + s * 0.6]
+    ];
+    const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (const k of [0, 2, 1, 0, 3, 2]) {
+      pos.push(v[k][0], v[k][1], z);
+      col.push(r, g, b);
+      uv.push(uvs[k][0], uvs[k][1]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// Longitudinal control (owner, 2 Dec 2026: "smooth cruise"): the car's
+// acceleration eases toward what the target speed needs (jerk-limited), so
+// cars pull off gently and brake progressively instead of snapping between
+// speeds. Hard braking for a close hazard still bites at once.
+// a: current acceleration (m/s²), returns the new one; the caller adds a*dt.
+export const JERK_UP = 3.2; // m/s³ (pulling off, easing onto the gas)
+export const JERK_DOWN = 7; // m/s³ (ordinary braking)
+export const BRAKE_COMFORT = 4; // m/s²: ordinary braking never harder than this
+// Stop points are aimed this many seconds of travel short, so the eased
+// braking (which bites a little later than an instant one) ends on the line.
+export const STOP_PREVIEW = 0.4;
+export function easeAccel(a, v, desired, accMax, brakeMax, urgent, dt) {
+  let aT = desired > v ? (desired - v) / 0.8 : (desired - v) / 0.3;
+  if (aT > accMax) aT = accMax;
+  if (aT < -brakeMax) aT = -brakeMax;
+  if (!urgent && aT < -BRAKE_COMFORT) aT = -BRAKE_COMFORT;
+  // coming to rest: no lurch at the end (the last bit of braking fades out)
+  if (desired < 0.05 && v < 2.2 && aT < -v * 1.4 - 0.3) aT = -v * 1.4 - 0.3;
+  const up = JERK_UP * dt;
+  const down = (urgent ? 40 : JERK_DOWN) * dt;
+  let d = aT - a;
+  // letting off the brake / gas is quick; only building them up is eased
+  if (d > 0 && a < 0) d = Math.min(d, Math.max(up, -a * 6 * dt));
+  else if (d > up) d = up;
+  if (d < -down) d = -down;
+  return a + d;
 }
 
 function pointAlong(road, dir, dist, out) {
@@ -145,6 +208,7 @@ const LANE = 2.1;
 const POP_MIN = 150; // m: nearest a car may respawn / be despawned
 const HIDE_FAR = 200; // m: a far car may join the not-drawn share past this, out of view
 const SHOW_NEAR = 170; // m: ... and leaves it inside this (out of view), or inside 130 m always
+const FAR_DRIVE2 = 230 * 230; // beyond this the AI runs at half rate (budget phones)
 
 export class Traffic {
   constructor(roads, hf, rng, px, pz) {
@@ -237,14 +301,30 @@ export class Traffic {
         this.wheelGeo = buildWheelGeometry();
         this.wheelMat = new THREE.MeshLambertMaterial({ vertexColors: true });
       }
-      const wm = hd ? hdTrafficWheels(count) : new THREE.InstancedMesh(this.wheelGeo, this.wheelMat, count * 4);
+      // (a one-mesh model whose own wheels were cut out at load: those, see bakedParts.js)
+      const own = !hd && model && model.wheel;
+      const wm = hd ? hdTrafficWheels(count) : own ? new THREE.InstancedMesh(own.geometry, own.material, count * 4) : new THREE.InstancedMesh(this.wheelGeo, this.wheelMat, count * 4);
       wm.frustumCulled = false;
       wm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       wm.count = 0;
-      wm.userData.layout = hd ? hd.layout : { track: model ? wl[0] : wl[0] + 0.03, base: wl[1], r: wl[2] * 1.04 };
+      wm.userData.layout = hd ? hd.layout : own ? own.layout : { track: model ? wl[0] : wl[0] + 0.03, base: wl[1], r: wl[2] * 1.04 };
       this.group.add(wm);
       (this.wheelMeshes = this.wheelMeshes || []).push(wm);
       this.meshes.push(parts);
+      // taxi sliding door (HiAce): door panel + dark doorway, drawn only for
+      // the few taxis standing with the door open (two draw calls, often none)
+      if (!hd && model && model.door && !this.doors) {
+        const mk = (mat) => {
+          const m = new THREE.InstancedMesh(model.door.geometry, mat, 8);
+          m.frustumCulled = false;
+          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          m.count = 0;
+          m.visible = false;
+          this.group.add(m);
+          return m;
+        };
+        this.doors = { b: this.meshes.length - 1, spec: model.door.spec, panel: mk(model.door.material), hole: mk(doorwayMaterial()), off: [0, 0], m: new THREE.Matrix4() };
+      }
       const bucket = [];
       for (let i = 0; i < count; i++) {
         const car = this.#makeCar(type, px, pz);
@@ -264,6 +344,18 @@ export class Traffic {
     this.lamps.count = 0;
     this.lamps.renderOrder = 4;
     this.group.add(this.lamps);
+    // brake lamps (one instanced additive draw, only cars braking / held at a stop)
+    this.brakes = new THREE.InstancedMesh(
+      brakeGeometry(),
+      new THREE.MeshBasicMaterial({ map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }),
+      total
+    );
+    this.brakes.frustumCulled = false;
+    this.brakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.brakes.count = 0;
+    this.brakes.renderOrder = 4;
+    this.group.add(this.brakes);
+    this.wet = 0; // weather rain 0..1 (main.js): heavy rain switches lights on too
     // amber indicator / hazard flashes (one instanced draw call)
     this.blinkMax = 64;
     const bg = new THREE.SphereGeometry(0.13, 6, 4);
@@ -405,6 +497,11 @@ export class Traffic {
       polNear: false, // holds a full-model police slot (police.js), sticky so the nearest few don't swap every frame
       pull: 0, // police pull-over: 1 = moving onto the shoulder, 2 = stopped there, 3 = rejoining
       pullT: F0,
+      acc: F0, // current acceleration (m/s², easeAccel)
+      braking: false, // brake lamps on
+      door: F0, // taxi sliding door 0 shut .. 1 open
+      doorT: F0, // ... where it is going
+      skipDt: F0, // far cars: time not yet driven (#drive runs every other frame)
       inLaneStop: F0, // seconds stopped inside a lane (tests)
       inLaneFree: F0 // ... of which not queued at a robot / behind stopped traffic (tests)
     };
@@ -819,7 +916,7 @@ export class Traffic {
       if (red && car.v < 0.5) car.redT = (car.redT || 0) + dt;
       else if (!red) car.redT = 0;
       if (red && car.redT < 150) {
-        const stop = sig.dist - 2.6;
+        const stop = sig.dist - 2.6 - car.v * STOP_PREVIEW;
         if (stop > -2) desired = Math.min(desired, stop < 0.4 ? 0 : Math.sqrt(2 * 3.4 * stop));
         car.why = 'sig';
       }
@@ -848,7 +945,7 @@ export class Traffic {
       }
       if (busy) {
         car.why = 'gw';
-        const stop = remain - (car.taxi ? 3 : 5);
+        const stop = remain - (car.taxi ? 3 : 5) - car.v * STOP_PREVIEW;
         desired = Math.min(desired, stop < 0.4 ? 0 : Math.sqrt(2 * 3.0 * stop));
       }
     }
@@ -860,6 +957,9 @@ export class Traffic {
         car.stopT -= dt;
         desired = 0;
         car.blink = 2;
+        // the sliding door opens once it stands, shuts before it goes
+        car.doorT = car.v < 0.3 && car.stopT > 1.3 ? 1 : 0;
+        if (car.stopT <= 0 && car.door > 0.02) car.stopT = 0.02;
         if (car.stopT <= 0) {
           car.blink = 0;
           car.laneTarget = this.#laneOff(road, car.laneIdx);
@@ -998,9 +1098,21 @@ export class Traffic {
     // and let the lane point wait, so the body never ends up cutting across
     // the kerb towards a target metres ahead of it
     if (car.lag > 1.5) desired = Math.min(desired, car.vb + 1);
-    const dv = desired - car.v;
-    car.v += Math.max(-car.brakeCap * dt, Math.min(acc * dt, dv));
-    if (car.v < 0) car.v = 0;
+    // jerk-limited (easeAccel); full braking at once only for a close hazard
+    // (closing on the car ahead inside ~1 s + 6 m, or a stopped car / wreck
+    // inside 10 m + 1.2 s, brakes at once: no pile-ups in queues)
+    const urgent = car.brakeCap < 8 || (lead !== null && desired < car.v - 0.5 && (lead.gap < 6 + car.v || (lead.v < 0.5 && lead.gap < 10 + car.v * 1.2))) || car.v - desired > 6;
+    car.acc = easeAccel(car.acc, car.v, desired, acc, car.brakeCap, urgent, dt);
+    car.v += car.acc * dt;
+    if (car.v <= 0.02 && desired < 0.05) {
+      car.v = 0;
+      if (car.acc < 0) car.acc = 0;
+    } else if (car.v < 0) {
+      car.v = 0;
+      car.acc = 0;
+    }
+    // brake lamps: braking, or holding the brake standing in traffic
+    car.braking = car.acc < -0.9 || (car.v < 0.3 && desired < 0.3);
     car.dist += (car.lag > 2.5 ? Math.min(car.v, car.vb) : car.v) * dt;
     // ease across lanes (~2.5 s per lane, quicker for taxis)
     const ld = car.laneTarget - car.lane;
@@ -1008,6 +1120,11 @@ export class Traffic {
       const rate = (car.taxi || car.pass === 2 || car.pull ? 2.0 : 1.3) * dt;
       car.lane += Math.max(-rate, Math.min(rate, ld));
       if (Math.abs(car.laneTarget - car.lane) < 0.05 && car.blink !== 2 && !(car.next && car.turn !== 0)) car.blink = 0;
+    }
+    if (car.stopT <= 0) car.doorT = 0;
+    if (car.door !== car.doorT) {
+      const dd = car.doorT - car.door;
+      car.door += Math.sign(dd) * Math.min(Math.abs(dd), dt / 0.9);
     }
   }
 
@@ -1402,6 +1519,7 @@ export class Traffic {
             else {
               const behind = (bx - ax) * a.hx + (bz - az) * a.hz > 0 ? a : b;
               behind.v = 0;
+              behind.acc = 0;
               behind.dist -= 0.3;
             }
           }
@@ -1450,7 +1568,10 @@ export class Traffic {
   }
 
   update(dt, px, pz) {
-    const night = WORLD.night.value > 0.15;
+    // auto lights: dusk / night (the day-night cycle and Time of day setting
+    // drive WORLD.night) or heavy rain / a storm
+    const dark = Math.max(WORLD.night.value, this.wet > 0.6 ? 0.5 : 0);
+    const night = dark > 0.08;
     updateCarLamps();
     let pn = 0; // number plates drawn
     this.time = (this.time || 0) + dt;
@@ -1476,17 +1597,29 @@ export class Traffic {
       for (const bucket of this.buckets) for (const car of bucket) car.id = n++;
     }
     this.#hash();
+    // far cars (> FAR_DRIVE m) think every other frame, with both frames' time
+    const fr = (this._driveFrame = (this._driveFrame || 0) + 1);
     for (const bucket of this.buckets) {
       for (const car of bucket) {
         if (car.crash) this.#slide(car, dt);
-        else if (car.posd) this.#drive(car, dt);
-        else car.dist += car.v * dt;
+        else if (car.posd) {
+          const fx = car.px - px;
+          const fz = car.pz - pz;
+          if (fx * fx + fz * fz > FAR_DRIVE2 && !car.pull && ((car.id + fr) & 1) === 1 && car.skipDt === 0) car.skipDt = dt;
+          else {
+            this.#drive(car, dt + car.skipDt);
+            car.skipDt = 0;
+          }
+        } else car.dist += car.v * dt;
       }
     }
     this.#collisions(dt);
     if (this.pullLog) this.#stopWatch(dt);
 
     let li = 0;
+    let bri = 0; // brake lamps drawn
+    let di = 0; // taxi doors drawn
+    const D = this.doors;
     // police: every cop draws the Polo / Hilux GLB (nearest few at full
     // detail, the rest its far LOD); the code-made van only if the GLBs failed
     const pol = this.police;
@@ -1664,9 +1797,15 @@ export class Traffic {
             // until they are in (they load on the loading screen) the cop is
             // simply not drawn
             const near = car.polNear || (car.crash !== null && nd2 < policeNearDist() ** 2);
-            const how = pol.ready && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, near) ? (pol.lastNear ? 'glb' : 'glb-far') : 'hidden';
+            // full model: its wheels (cut out at load, police.js) roll and steer
+            if (near && pol.ready) {
+              const moved = car.wx !== car.wx ? 0 : hyp(cx - car.wx, cz - car.wz); // NaN = first frame
+              car.wx = cx;
+              car.wz = cz;
+              if (moved < 5) car.wa = ((car.wa || 0) + moved / pol.wheelR(car.pol)) % (Math.PI * 2);
+            } else car.wx = NaN; // far LOD: wheels are part of the model (static)
+            const how = pol.ready && pol.push(car.pol, this.matrix, car.lights || car.pull > 0, car.id * 0.37, near, car.wa || 0, car.crash ? 0 : car.steer || 0) ? (pol.lastNear ? 'glb' : 'glb-far') : 'hidden';
             if (clog) clog.push(car.id, how, Math.round(Math.sqrt(nd2)));
-            car.wx = NaN; // wheels are part of the model (static)
           } else if (nd2 < hd.near2 && nd2 <= hdCut2) {
             hd.hi.setMatrixAt(hd.ni, this.matrix);
             hd.hi.setColorAt(hd.ni, car.paint);
@@ -1682,14 +1821,26 @@ export class Traffic {
             if (nd2 < hd.near2) this.#wheels(b, hd.wi++, car, cx, cz);
             else car.wx = NaN;
           }
-          if (night) {
+          const brake = car.braking && !car.crash && nd2 < 40000;
+          if (night || brake) {
             this._lm = this._lm || new THREE.Matrix4();
-            this.lamps.setMatrixAt(li++, this._lm.multiplyMatrices(this.matrix, hd.lampAdj));
+            this._lm.multiplyMatrices(this.matrix, hd.lampAdj);
+            if (night) this.lamps.setMatrixAt(li++, this._lm);
+            if (brake) this.brakes.setMatrixAt(bri++, this._lm);
           }
         } else {
           this.#wheels(b, i, car, cx, cz);
           if (hide) continue;
           if (night) this.lamps.setMatrixAt(li++, this.matrix);
+          if (car.braking && !car.crash && (cx - px) * (cx - px) + (cz - pz) * (cz - pz) < 40000) this.brakes.setMatrixAt(bri++, this.matrix);
+          // taxi standing with its sliding door open (near the player only)
+          if (D && D.b === b && car.door > 0.01 && di < 8 && (cx - px) * (cx - px) + (cz - pz) * (cz - pz) < 22500) {
+            D.hole.setMatrixAt(di, this.matrix);
+            slideOffset(car.door, D.spec, D.off);
+            D.m.makeTranslation(D.off[0], 0, D.off[1]);
+            D.panel.setMatrixAt(di, D.m.premultiply(this.matrix));
+            di++;
+          }
         }
         // indicators / hazards: amber flashes at the four corners
         if (car.blink && blinkOn && bi < this.blinkMax - 4) {
@@ -1748,8 +1899,19 @@ export class Traffic {
     }
     this.lamps.count = li;
     this.lamps.visible = li > 0;
-    this.lamps.material.opacity = Math.min(1, WORLD.night.value * 1.3);
+    this.lamps.material.opacity = Math.min(1, 0.4 + dark * 1.2);
     if (li) this.lamps.instanceMatrix.needsUpdate = true;
+    this.brakes.count = bri;
+    this.brakes.visible = bri > 0;
+    this.brakes.material.opacity = night ? 1 : 0.8;
+    if (bri) this.brakes.instanceMatrix.needsUpdate = true;
+    if (D) {
+      for (const m of [D.panel, D.hole]) {
+        m.count = di;
+        m.visible = di > 0;
+        if (di) m.instanceMatrix.needsUpdate = true;
+      }
+    }
     this.blinkers.count = bi;
     this.blinkers.visible = bi > 0;
     if (bi) this.blinkers.instanceMatrix.needsUpdate = true;

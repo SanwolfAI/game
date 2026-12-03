@@ -138,6 +138,7 @@ export class Fares {
     this.job = null; // {from, to, pax, fare, t, est}
     this.stopT = 0;
     this.cool = 0;
+    this.doorAsk = 0; // s left to open the taxi's sliding door once stopped
     this.ranks = [];
     const sites = ((data && data.sites) || []).filter((s) => s.k === 'taxi' && s.c);
     for (const s of sites) {
@@ -473,11 +474,14 @@ export class Fares {
       this.#save();
       this.hud.toast(`Trip done: +R${got}${tip ? ` (R${tip} tips)` : ''}. Queue again to load.`, 4);
       this.job = null;
+      if (n) this.doorAsk = 6;
       this.beam.visible = false;
       this.waiting.visible = false;
       this.cool = 5;
       return true;
     }
+    // somebody got on or off: the Quantum's sliding door opens (see update)
+    if (!/^Nobody/.test(msg)) this.doorAsk = 6;
     j.i++;
     // skip the pick-ups when the taxi is already full
     while (j.legs[j.i] && j.legs[j.i].kind === 'pick' && j.onboard >= cap) j.i++;
@@ -497,6 +501,11 @@ export class Fares {
     for (const r of this.ranks) r.group.visible = Math.abs(r.x - px) < 700 && Math.abs(r.z - pz) < 700;
     if (this.flash > 0 && (this.flash -= dt) <= 0) this.#showWallet();
     if (this.cool > 0) this.cool -= dt;
+    // passengers on / off: slide the taxi door open once the taxi stands still
+    if (this.doorAsk > 0) {
+      this.doorAsk -= dt;
+      if (inVehicle && vehicle && vehicle.speedKmh < 1 && vehicle.taxiDoor && vehicle.taxiDoor(2.6)) this.doorAsk = 0;
+    }
 
     if (this.job) {
       this.job.t += dt;
@@ -559,6 +568,7 @@ export class Fares {
     const legs = this.#legs(near, to, cap);
     const est = ((km * 1.35 * (to.town ? 2.4 : 1)) / 40) * 3600 + 60;
     this.job = { from: near, to, cap, onboard: cap, townward: 0, fare, legs, i: 0, t: 0, est };
+    this.doorAsk = 6; // the queue boards: door open, then shut
     this.#goLeg();
     const how = to.town ? 'stop to stop, then back to the rank' : 'straight to the rank, no road pick-ups';
     this.hud.toast(`Your turn: ${cap} on board to ${to.name}, R${fare} each, ${how}`, 4);

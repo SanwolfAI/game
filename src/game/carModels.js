@@ -4,6 +4,7 @@ import { mergeGeometries } from '../../vendor/three/BufferGeometryUtils.js';
 import { blobMaterial, blobGeometry } from '../world/blobShadow.js';
 import { hdTrafficModel, hdPlayerModel, addPlayerPlates, smoothPlayerPaint, platePartGeometry, scanPlateOffsets, plateInstanceMaterial } from './hdCars.js';
 import { SMALL_CAR, prepareSmallCar } from './smallCar.js';
+import { splitWheels, addSlideDoor, cutSidePanel, HIACE_DOOR } from './bakedParts.js';
 
 // Sketchfab cars (CC BY 4.0, credited in #model-credits), pre-optimised by
 // scripts/optimize-vehicles.mjs into src/assets/vehicles/*.glb.
@@ -13,7 +14,7 @@ import { SMALL_CAR, prepareSmallCar } from './smallCar.js';
 
 const SOURCES = [
   { id: 'gusheshe', file: './src/assets/vehicles/gusheshe.glb', length: 4.33, title: '1991 BMW 325i (E30)' },
-  { id: 'hiace', file: './src/assets/vehicles/hiace.glb', length: 4.9, title: 'Toyota HiAce 2004', flip: true }
+  { id: 'hiace', file: './src/assets/vehicles/hiace.glb', length: 4.9, title: 'Toyota HiAce 2004', flip: true, door: HIACE_DOOR }
 ];
 
 // Which loaded model plays which game vehicle (player / traffic).
@@ -148,10 +149,33 @@ function preparePlayer(gltf, src) {
   });
   const root = new THREE.Group();
   const lamps = { head: new THREE.Box3(), tail: new THREE.Box3() };
+  // one-mesh models (the HiAce): wheels and the sliding door are cut out of
+  // the body at load (bakedParts.js), so they can turn / slide
+  const single = !wheels.length && byMat.size === 1;
   for (const [mat, list] of byMat) {
-    const merged = list.length === 1 ? list[0] : mergeGeometries(list);
+    let merged = list.length === 1 ? list[0] : mergeGeometries(list);
     if (!merged) continue;
-    const m = new THREE.Mesh(merged, upgradeMaterial(mat, true));
+    const material = upgradeMaterial(mat, true);
+    const split = single ? splitWheels(merged) : null;
+    if (split) {
+      if (src.door) addSlideDoor(root, material, merged, src.door);
+      merged = split.body;
+      for (const w of split.wheels) {
+        const steer = new THREE.Group();
+        steer.name = w.sz > 0 ? 'wheelSteer' : 'wheelFixed';
+        const cx = (w.x + w.xi) / 2;
+        steer.position.set(cx, w.r, w.z);
+        const spin = new THREE.Group();
+        spin.name = 'wheelSpin';
+        spin.userData.radius = w.r;
+        const g = w.geometry;
+        g.translate(-cx, -w.r, -w.z);
+        spin.add(new THREE.Mesh(g, material));
+        steer.add(spin);
+        root.add(steer);
+      }
+    }
+    const m = new THREE.Mesh(merged, material);
     root.add(m);
     if (m.material.userData.lamp === 'head') lamps.head.expandByObject(m);
     if (m.material.userData.lamp === 'tail') lamps.tail.expandByObject(m);
@@ -198,10 +222,23 @@ function prepareTraffic(gltf, src) {
     list.push(g.index ? g.toNonIndexed() : g);
   });
   const parts = [];
+  let wheel = null;
+  let door = null;
   for (const [mat, list] of byMat) {
-    const geometry = list.length === 1 ? list[0] : mergeGeometries(list);
+    let geometry = list.length === 1 ? list[0] : mergeGeometries(list);
     if (!geometry) continue;
     const m = upgradeMaterial(mat, false);
+    // one-mesh models (the HiAce): spinning wheels from its own wheel, and
+    // a sliding door panel for taxi stops (bakedParts.js)
+    const split = byMat.size === 1 ? splitWheels(geometry) : null;
+    if (split) {
+      wheel = { geometry: split.unit, material: m, layout: split.layout };
+      if (src.door) {
+        const panel = cutSidePanel(geometry, src.door.side, src.door.z0, src.door.z1, src.door.y0, src.door.y1);
+        if (panel) door = { geometry: panel, material: m, spec: src.door };
+      }
+      geometry = split.body;
+    }
     parts.push({ geometry, material: m, paint: /material\.001|carpaint|paint|body/i.test(mat.name || '') });
   }
   // made-up KZN "ND" number plates over the model's own (no brand names)
@@ -212,7 +249,7 @@ function prepareTraffic(gltf, src) {
   // soft contact shadow under the car (slightly bigger than the body)
   const ctr = box.getCenter(new THREE.Vector3());
   parts.push({ geometry: blobGeometry(size.x * 1.25, size.z * 1.15, box.min.y + 0.04, ctr.x, ctr.z), material: blobMaterial(), paint: false, shadow: true });
-  return { parts, size };
+  return { parts, size, wheel, door };
 }
 
 // Loaded once per session: the front page's garage loads the cars first and
