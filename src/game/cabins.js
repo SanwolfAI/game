@@ -1023,12 +1023,7 @@ export function buildGolf7() {
     HW: 0.78,
     BELT: 1.1,
     ROOF: 1.66,
-    // A-pillar feet out wide and back beside the doors' front corners (3 Dec,
-    // owner: the right pillar cut the screen in half, ending in the wheel):
-    // with the Golf's wide driver FOV the right pillar now comes down just
-    // right of the wheel's rim, the left one near the left screen edge, and
-    // the glass reads as one wide pane
-    WS: { by: 1.14, bz: 0.82, ty: 1.66, tz: 0.4, bw: 0.84, tw: 0.62 },
+    WS: { by: 1.08, bz: 1.25, ty: 1.66, tz: 0.4, bw: 0.7, tw: 0.62 },
     BP: -0.36,
     back: -1.5,
     floor: 0.42,
