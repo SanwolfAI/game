@@ -1067,8 +1067,18 @@ export function buildGolf7() {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (px[0] + uv.getX(i) * (px[2] - px[0])) / 1024, 1 - (px[3] - uv.getY(i) * (px[3] - px[1])) / 512);
     B.add(Mt, geo, panelGrey, x, y, z, rx, Math.PI, 0);
   };
-  const prof = [[0.88, 0.6], [0.87, 0.88], [0.865, 0.94], [0.875, 0.99], [0.9, 1.03], [0.95, 1.055], [1.02, 1.068], [1.1, 1.072], [1.2, 1.07], [1.25, 1.055], [1.26, 1.03], [1.26, 0.6]];
+  // 4 Dec (owner: "feels cramped", the dash ran up to the glass): as on the
+  // car, the dash top rolls down ~12 cm short of the windscreen onto a low
+  // shelf; the black cowl strip behind it tops out on the cowl line (COWL at
+  // the glass base WSZ), where the glass, both A-pillar feet and the bonnet's
+  // rear edge meet (E30 approach). Pillars and roof unchanged.
+  const COWL = S.WS.by;
+  const WSZ = S.WS.bz;
+  const DASH_END = 1.1;
+  const prof = [[0.88, 0.6], [0.87, 0.88], [0.865, 0.94], [0.875, 0.99], [0.9, 1.03], [0.95, 1.055], [0.99, 1.064], [1.03, 1.061], [1.065, 1.046], [1.088, 1.018], [DASH_END - 0.005, 0.985], [DASH_END, 0.6]];
   dashboard(B, Md, DASH, prof, prof, HX, 0.42, S.HW + 0.02);
+  B.add(Md.plastic, slab(2 * S.HW - 0.02, 0.04, WSZ - DASH_END + 0.01, 0.01, 0.004), DASH, 0, 0.965, (DASH_END + WSZ) / 2);
+  B.add(M.plastic, slab(2 * S.HW - 0.02, COWL - 0.95, 0.02, 0.004, 0.002), 0x0e0f10, 0, (COWL + 0.95) / 2, WSZ + 0.005);
   // passenger side: vent, chrome trim strip, glovebox with its handle
   panel(0.6, 0.288, [0, 0, 512, 246], 0.43, 0.86, 0.862, 0.06);
   // driver's outer vent and the light switch, right of the wheel
@@ -1117,10 +1127,30 @@ export function buildGolf7() {
   // under the dash top (no road showing between them). No fake sky band (its
   // dark stripes made the strip read as grey road): an even glow in the
   // car's own colour (dimmed with the fill at night), the crown shading it
-  const paint = addBonnet(g, 2.5, 1.2, 0.98, 1.75, 1.06, { crown: 0.05, nose: 0.025, side: 0.08 }, 0xf2f2f0);
+  // 4 Dec: its rear edge is a straight line on the cowl between the pillar
+  // feet; going forward it widens, its crown swells and its sides roll off
+  // into the wings, so from the seat it reads as a wide smooth curved panel
+  // over the dash (front edge a gentle arch, no V)
+  const paint = addBonnet(g, 1.7, WSZ + 0.01, COWL + 0.004, 2.35, 1.04, { crown: 0, nose: 0.04, side: 0 }, 0xf2f2f0);
   paint.emissiveMap = null;
-  g.getObjectByName('bonnet').onBeforeRender = () => paint.emissive.copy(paint.color).multiplyScalar(0.55);
-  B.add(M.plastic, slab(1.66, 0.02, 0.1, 0.01, 0.005), 0x0e0f10, 0, 1.1, 1.24, 0.15);
+  const bonnet = g.getObjectByName('bonnet');
+  bonnet.onBeforeRender = () => paint.emissive.copy(paint.color).multiplyScalar(0.55);
+  {
+    const bg = bonnet.geometry;
+    const p = bg.attributes.position;
+    const L = 2.35 - WSZ - 0.01;
+    for (let i = 0; i < p.count; i++) {
+      const xn = p.getX(i) / 0.85;
+      const t = Math.max(0, (p.getZ(i) - WSZ - 0.01) / L);
+      const r = Math.min(1, t / 0.35);
+      const rr = r * (2 - r);
+      const x4 = xn * xn * xn * xn;
+      p.setY(i, p.getY(i) + 0.045 * (1 - x4) * rr - 0.04 * x4 * xn * xn * rr);
+      p.setX(i, p.getX(i) * (1 + 0.3 * Math.pow(t, 0.6)));
+      p.setZ(i, p.getZ(i) - 0.03 * xn * xn * t * t * t);
+    }
+    bg.computeVertexNormals();
+  }
   B.into(g);
 
   // ---- live cluster: white dials, red needles, a small display between
