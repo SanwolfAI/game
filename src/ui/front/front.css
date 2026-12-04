@@ -78,6 +78,8 @@ body.front-on #hud, body.front-on #touch, body.front-on #izk-run, body.front-on 
 .fp-carname small { font-size: 11px; color: var(--fp-dim); font-weight: 700; }
 .fp-arrow { width: 44px; height: 44px; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.2); }
 .fp-by { position: absolute; left: var(--fp-l); bottom: var(--fp-b); font: 700 10px/1 system-ui, sans-serif; letter-spacing: 1.5px; color: var(--fp-dim); opacity: 0.8; pointer-events: none; }
+.fp-byn { display: inline-block; vertical-align: top; text-align: center; }
+.fp-byn i { display: block; margin-top: 4px; font-style: normal; font-size: 0.85em; letter-spacing: 3px; padding-left: 3px; }
 .fp-play { position: absolute; left: 50%; bottom: var(--fp-b); transform: translateX(-50%); min-width: 230px; height: 54px; border: 0; border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   font: 900 20px/1 inherit; font-family: inherit; letter-spacing: 1px; text-transform: uppercase; color: #1a1406 !important;
   background: linear-gradient(180deg, #ffe07a, #ffb02e); box-shadow: 0 4px 0 #b97a12; }

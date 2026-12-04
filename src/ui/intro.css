@@ -5,13 +5,19 @@
      0.9-1.65 s gold light sweep across the wolf
      1.2-2.0 s  "SANWOLF TECH" letters rise in (real text, gold gradient)
      1.95-2.65 s the Beehive Hub bee flies in on a curve and lands on the O
-     3.0-3.5 s  fade out to whatever is ready (loading screen or front page)
+     2.2-2.7 s  "GAMES" rises in under it (medium size, same gold)
+     2.75-4.05 s GAMES flashes once in South African flag colours: a white
+                ignition flash, then green, gold, red, blue and white run
+                letter by letter with a glow (on the black backdrop) and a
+                flag-colour line draws under it; all fade back to plain gold
+     4.3-4.8 s  fade out to whatever is ready (loading screen or front page)
    - The city keeps loading underneath: this is only a DOM overlay.
    - Only transform and opacity are animated (compositor-only, no repaints),
      so budget GPUs (PowerVR GE8322, Mali on the A04) pay nothing per frame.
    Art: the owner's own SANWOLF TECH wolf and Beehive Hub bee
    (src/assets/brand/). Font: Montserrat 500, SIL OFL 1.1, subset to the
-   intro's letters (src/assets/brand/Montserrat-OFL.txt, see CREDITS.md). */
+   intro's letters, GAMES included (src/assets/brand/Montserrat-OFL.txt,
+   see CREDITS.md). */
 @font-face {
   font-family: "SanwolfMont";
   src: url(../assets/brand/montserrat-500-sanwolf.woff2) format("woff2");
@@ -20,7 +26,8 @@
 }
 #izk-intro { display: none; }
 html.izk-intro #izk-intro {
-  --in-t: 3.5s;
+  --in-t: 3.5s;   /* clock for the wolf, sweep, word and bee */
+  --in-all: 4.8s; /* whole intro incl. the GAMES flash; = LENGTH in intro.js */
   --wolf-h: clamp(100px, 44vmin, 330px);
   position: fixed; inset: 0; z-index: 99999;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -29,7 +36,7 @@ html.izk-intro #izk-intro {
   pointer-events: auto; touch-action: none;
   -webkit-user-select: none; user-select: none;
   will-change: opacity;
-  animation: izk-in-out var(--in-t) linear both;
+  animation: izk-in-out var(--in-all) linear both;
 }
 #izk-intro .in-glow {
   position: absolute; left: 50%; top: 50%;
@@ -72,6 +79,7 @@ html.izk-intro #izk-intro {
   white-space: nowrap;
   text-transform: uppercase;
   color: #e5c06c;
+  margin-bottom: 1em; /* room for GAMES, so the whole lock-up stays centred */
 }
 #izk-intro .in-word b {
   display: inline-block; position: relative; font-weight: inherit;
@@ -99,19 +107,59 @@ html.izk-intro #izk-intro {
   transform-origin: 60% 40%; will-change: transform;
   animation: izk-in-flutter 0.07s linear 1.95s 10 alternate;
 }
+/* "GAMES" under SANWOLF TECH: medium size, same gold. Three stacked copies
+   of the word: plain gold, a white flash and the flag colours; only their
+   opacity/transform animate (compositor-only, like the rest). */
+#izk-intro .in-games {
+  position: absolute; left: 0; right: 0; top: calc(100% + 0.62em);
+  font-size: 0.56em; letter-spacing: 0.62em; padding-left: 0.62em;
+  text-align: center; font-kerning: none; line-height: 1;
+  opacity: 0; transform: translateY(0.45em); will-change: transform, opacity;
+  animation: izk-in-letter 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 2.2s both;
+}
+#izk-intro .in-games > span { display: block; }
+#izk-intro .in-games .g-plain {
+  background: linear-gradient(180deg, #fff3cf 0%, #f3dc9b 30%, #e0b75e 58%, #b8852e 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+#izk-intro .in-games .g-white, #izk-intro .in-games .g-flag, #izk-intro .in-games .g-bar { position: absolute; left: 0; right: 0; top: 0; padding-left: inherit; }
+#izk-intro .in-games .g-white {
+  color: #fff; text-shadow: 0 0 0.25em #fff, 0 0 0.7em rgba(255, 236, 170, 0.9);
+  opacity: 0; will-change: opacity;
+  animation: izk-in-gwhite 0.42s ease-out 2.75s both;
+}
+#izk-intro .in-games .g-flag i {
+  display: inline-block; font-style: normal;
+  color: var(--c);
+  text-shadow: 0 0 0.06em #fff, 0 0 0.3em var(--c), 0 0 0.8em var(--c);
+  opacity: 0; will-change: transform, opacity;
+  animation: izk-in-gflag 1s ease-in-out both;
+  animation-delay: calc(2.82s + var(--j) * 0.07s);
+}
+/* flag-colour line under GAMES: draws out from the centre, then fades */
+#izk-intro .in-games .g-bar {
+  top: auto; bottom: -0.55em; left: 0; right: 0; padding: 0; margin: 0 auto;
+  width: 6em; height: 0.14em; border-radius: 0.07em;
+  background: linear-gradient(90deg, #00a651 0 22%, #fff 22% 24%, #ffb612 24% 40%, #000 40% 46%, #ffb612 46% 48%, #e8392f 48% 72%, #fff 72% 74%, #3b6cff 74% 100%);
+  box-shadow: 0 0 0.4em rgba(255, 214, 120, 0.55);
+  opacity: 0; transform: scaleX(0); will-change: transform, opacity;
+  animation: izk-in-gbar 1.25s cubic-bezier(0.2, 0.7, 0.2, 1) 2.8s both;
+}
 @supports not ((mask-image: url(x)) or (-webkit-mask-image: url(x))) {
   #izk-intro .in-sweep { display: none; }
 }
 @supports not ((-webkit-background-clip: text) or (background-clip: text)) {
-  #izk-intro .in-word b { background: none; -webkit-text-fill-color: currentColor; color: #e5c06c; }
+  #izk-intro .in-word b, #izk-intro .in-games .g-plain { background: none; -webkit-text-fill-color: currentColor; color: #e5c06c; }
 }
 
-/* 3.5 s clock: 1% = 35 ms */
+/* whole intro, 4.8 s clock: 1% = 48 ms; fades out from 4.3 s */
 @keyframes izk-in-out {
-  0%, 85.7% { opacity: 1; visibility: visible; }
+  0%, 89.6% { opacity: 1; visibility: visible; }
   99.9% { opacity: 0; visibility: visible; }
   100% { opacity: 0; visibility: hidden; }
 }
+/* the rest run on the 3.5 s clock: 1% = 35 ms */
 @keyframes izk-in-glow {
   0%, 8% { opacity: 0; }
   40% { opacity: 1; }
@@ -152,14 +200,40 @@ html.izk-intro #izk-intro {
   to { transform: rotate(3deg) scale(1.02, 1); }
 }
 
-/* Reduced motion: plain fades, nothing moves. Same 3.5 s, still not skippable. */
+/* GAMES flash (once): white ignition, then each letter glows in its flag
+   colour with a small lift, holds, and melts back to the plain gold */
+@keyframes izk-in-gwhite {
+  0% { opacity: 0; }
+  30% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes izk-in-gflag {
+  0% { opacity: 0; transform: scale(1); }
+  18% { opacity: 1; transform: scale(1.14); }
+  55% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+@keyframes izk-in-gbar {
+  0% { opacity: 0; transform: scaleX(0); }
+  12% { opacity: 1; }
+  40% { transform: scaleX(1); }
+  62% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+/* Reduced motion: plain fades, nothing moves (the GAMES colours still fade
+   in and out, without the lift). Same 4.8 s, still not skippable. */
 @media (prefers-reduced-motion: reduce) {
   #izk-intro .in-sweep { display: none; }
   #izk-intro .in-wolf, #izk-intro .in-glow { animation: izk-in-fade var(--in-t) linear both; transform: none; }
   #izk-intro .in-word b { animation: izk-in-fade-word var(--in-t) linear both; transform: none; }
   #izk-intro .in-bee { animation: izk-in-fade-bee var(--in-t) linear both; transform: none; }
   #izk-intro .in-bee span, #izk-intro .in-bee img { animation: none; transform: none; }
+  #izk-intro .in-games { animation-name: izk-in-fade; transform: none; }
+  #izk-intro .in-games .g-flag i { animation-name: izk-in-fade-gflag; }
+  #izk-intro .in-games .g-bar { animation-name: izk-in-fade-gflag; transform: none; }
 }
+@keyframes izk-in-fade-gflag { 0% { opacity: 0; } 18%, 55% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes izk-in-fade { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 1; } }
 @keyframes izk-in-fade-word { 0%, 30% { opacity: 0; } 50% { opacity: 1; } 100% { opacity: 1; } }
 @keyframes izk-in-fade-bee { 0%, 55% { opacity: 0; } 72% { opacity: 1; } 100% { opacity: 1; } }

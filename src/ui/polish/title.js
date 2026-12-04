@@ -210,7 +210,7 @@ export class TitleScreen {
       <canvas class="izk-sky"></canvas>
       <div class="izk-shade"></div>
       <div class="izk-tleft">
-        <div class="izk-logo"><span class="izk-l1">eThekwini</span><span class="izk-l2">Drive <em>Simulator</em></span><span class="izk-l3">Durban · KwaZulu-Natal</span><span class="izk-l4">© 2026 SANWOLF TECH</span></div>
+        <div class="izk-logo"><span class="izk-l1">eThekwini</span><span class="izk-l2">Drive <em>Simulator</em></span><span class="izk-l3">Durban · KwaZulu-Natal</span><span class="izk-l4">© 2026 <span class="izk-by">SANWOLF TECH<i>GAMES</i></span></span></div>
         <div class="izk-menu">
           <button class="izk-btn big izk-play">${hasSave ? 'Continue' : 'Play'}</button>
           <button class="izk-btn izk-story" style="display:none">Story</button>

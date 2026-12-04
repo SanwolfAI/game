@@ -280,6 +280,8 @@
       }
       #loading h1 span { color: var(--accent); }
       #loading p { margin: 0; color: var(--dim); font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; }
+      #loading .ld-by { display: inline-block; vertical-align: top; text-align: center; }
+      #loading .ld-by i { display: block; margin-top: 4px; font-style: normal; font-size: 0.85em; letter-spacing: 3px; padding-left: 3px; }
       #load-track {
         width: min(340px, 70vw);
         height: 6px;
@@ -463,6 +465,8 @@
       #model-credits { position: absolute; left: 10px; bottom: 44px; max-width: min(360px, 60vw); font-size: 10px; color: var(--dim); }
       #model-credits summary { cursor: pointer; list-style: none; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 9px; background: rgba(10,18,26,.82); color: var(--ink); font-weight: 700; font-size: 10px; display: inline-block; }
       #model-credits summary::-webkit-details-marker { display: none; }
+      #model-credits .cr-by { display: table; margin: 4px 0; text-align: center; font-weight: 800; letter-spacing: 1.5px; }
+      #model-credits .cr-by i { display: block; font-style: normal; font-size: 0.85em; letter-spacing: 3px; padding-left: 3px; }
       #model-credits .credits-body { margin-top: 5px; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 9px; background: rgba(10,18,26,.94); line-height: 1.5; max-height: 45vh; overflow: auto; }
       #model-credits a { color: var(--accent); }
 
@@ -717,10 +721,10 @@
     </script>
   </head>
   <body>
-    <div id="izk-intro" aria-label="SANWOLF TECH">
+    <div id="izk-intro" aria-label="SANWOLF TECH GAMES">
       <div class="in-glow"></div>
       <div class="in-wolf"><img src="./src/assets/brand/sanwolf-wolf.webp" alt="" draggable="false" /><div class="in-sweep"><i></i></div></div>
-      <div class="in-word" aria-hidden="true"><b style="--i:0">S</b><b style="--i:1">A</b><b style="--i:2">N</b><b style="--i:3">W</b><b style="--i:4">O<span class="in-bee" aria-hidden="true"><span><img src="./src/assets/brand/beehive-bee.webp" alt="" draggable="false" /></span></span></b><b style="--i:5">L</b><b style="--i:6">F</b><span class="sp"></span><b style="--i:7">T</b><b style="--i:8">E</b><b style="--i:9">C</b><b style="--i:10">H</b></div>
+      <div class="in-word" aria-hidden="true"><b style="--i:0">S</b><b style="--i:1">A</b><b style="--i:2">N</b><b style="--i:3">W</b><b style="--i:4">O<span class="in-bee" aria-hidden="true"><span><img src="./src/assets/brand/beehive-bee.webp" alt="" draggable="false" /></span></span></b><b style="--i:5">L</b><b style="--i:6">F</b><span class="sp"></span><b style="--i:7">T</b><b style="--i:8">E</b><b style="--i:9">C</b><b style="--i:10">H</b><span class="in-games"><span class="g-plain">GAMES</span><span class="g-white">GAMES</span><span class="g-flag"><i style="--c:#00a651;--j:0">G</i><i style="--c:#ffb612;--j:1">A</i><i style="--c:#e8392f;--j:2">M</i><i style="--c:#3b6cff;--j:3">E</i><i style="--c:#ffffff;--j:4">S</i></span><span class="g-bar"></span></span></div>
     </div>
     <script src="./src/ui/intro.js"></script>
     <svg id="ico-sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -892,7 +896,7 @@
     </div>
     <div id="loading">
       <h1>eThekwini <span>Drive Simulator</span></h1>
-      <p>Durban, KwaZulu-Natal · SANWOLF TECH</p>
+      <p>Durban, KwaZulu-Natal · <span class="ld-by">SANWOLF TECH<i>GAMES</i></span></p>
       <div id="load-track"><div id="load-fill"></div></div>
       <div id="load-status">Starting engine…</div>
     </div>

@@ -54,7 +54,7 @@ export class BigMap {
       <details id="model-credits">
         <summary>Credits</summary>
         <div class="credits-body">
-          <b>eThekwini Drive Simulator</b>: developed and published by SANWOLF TECH. © 2026 SANWOLF TECH.<br>
+          <b>eThekwini Drive Simulator</b>: developed and published by<span class="cr-by">SANWOLF TECH<i>GAMES</i></span>© 2026 SANWOLF TECH.<br>
           Map data © OpenStreetMap contributors (ODbL).<br>
           Township sections: Statistics South Africa, Census 2011 sub-places (via census2011.adrianfrith.com).<br>
           Old street names: eThekwini Municipality street renaming list (2007-2008).<br>
