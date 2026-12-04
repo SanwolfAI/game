@@ -1067,18 +1067,15 @@ export function buildGolf7() {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (px[0] + uv.getX(i) * (px[2] - px[0])) / 1024, 1 - (px[3] - uv.getY(i) * (px[3] - px[1])) / 512);
     B.add(Mt, geo, panelGrey, x, y, z, rx, Math.PI, 0);
   };
-  // 4 Dec (owner: "feels cramped", the dash ran up to the glass): as on the
-  // car, the dash top rolls down ~12 cm short of the windscreen onto a low
-  // shelf; the black cowl strip behind it tops out on the cowl line (COWL at
-  // the glass base WSZ), where the glass, both A-pillar feet and the bonnet's
-  // rear edge meet (E30 approach). Pillars and roof unchanged.
+  // 4 Dec (owner: "the gap is killing the car"): no shelf or black cowl
+  // strip. The dash top runs forward and meets the cowl line (COWL at the
+  // glass base WSZ), where the glass, both A-pillar feet and the bonnet's
+  // rear edge meet, so the bonnet carries straight on from it. Pillars and
+  // roof unchanged.
   const COWL = S.WS.by;
   const WSZ = S.WS.bz;
-  const DASH_END = 1.1;
-  const prof = [[0.88, 0.6], [0.87, 0.88], [0.865, 0.94], [0.875, 0.99], [0.9, 1.03], [0.95, 1.055], [0.99, 1.064], [1.03, 1.061], [1.065, 1.046], [1.088, 1.018], [DASH_END - 0.005, 0.985], [DASH_END, 0.6]];
+  const prof = [[0.88, 0.6], [0.87, 0.88], [0.865, 0.94], [0.875, 0.99], [0.9, 1.03], [0.95, 1.055], [0.99, 1.064], [1.06, 1.07], [1.15, 1.074], [WSZ, COWL], [WSZ + 0.005, 0.6]];
   dashboard(B, Md, DASH, prof, prof, HX, 0.42, S.HW + 0.02);
-  B.add(Md.plastic, slab(2 * S.HW - 0.02, 0.04, WSZ - DASH_END + 0.01, 0.01, 0.004), DASH, 0, 0.965, (DASH_END + WSZ) / 2);
-  B.add(M.plastic, slab(2 * S.HW - 0.02, COWL - 0.95, 0.02, 0.004, 0.002), 0x0e0f10, 0, (COWL + 0.95) / 2, WSZ + 0.005);
   // passenger side: vent, chrome trim strip, glovebox with its handle
   panel(0.6, 0.288, [0, 0, 512, 246], 0.43, 0.86, 0.862, 0.06);
   // driver's outer vent and the light switch, right of the wheel
@@ -1119,12 +1116,11 @@ export function buildGolf7() {
   B.add(M.plastic, slab(faceW + 0.05, faceH + 0.045, 0.07, 0.03, 0.01), 0x141517, FX, FY - nY * 0.04, FZ - nZ * 0.04, FRX);
   const hood = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true, Math.PI / 2, Math.PI);
   B.add(M.plastic, hood, 0x18191b, FX, FY + (faceH / 2) * Math.cos(FRX) + 0.004, FZ + 0.035, Math.PI / 2 + FRX * 0.3, 0, 0, faceW / 2 + 0.035, 0.15, 0.05);
-  // bonnet (car colour) from the windscreen base, black cowl. 3 Dec (owner:
+  // bonnet (car colour) from the windscreen base. 3 Dec (owner:
   // the long narrow bonnet read as a V / a hump in the road): short and
   // wider than the body so, at the Golf's wide FOV, its front edge is a
   // gentle arch spanning the view just over the dash, like the target;
-  // its outer ends hide behind the pillars and doors, its rear edge low
-  // under the dash top (no road showing between them). No fake sky band (its
+  // its outer ends hide behind the pillars and doors. No fake sky band (its
   // dark stripes made the strip read as grey road): an even glow in the
   // car's own colour (dimmed with the fill at night), the crown shading it
   // 4 Dec: its rear edge is a straight line on the cowl between the pillar
