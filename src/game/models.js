@@ -50,6 +50,11 @@ function lightBar() {
 }
 
 const BUILDERS = {
+  // Golf 7 Sport: the Polo's box shape stands in if golf7.glb cannot load
+  golf7() {
+    return BUILDERS.polo();
+  },
+
   quantum() {
     const parts = [
       box(2.0, 1.85, 5.5, 0, 1.45, 0, '#f4f4ef'),
@@ -142,7 +147,9 @@ export const VEHICLE_TYPES = [
   { id: 'quantum', name: 'Toyota Quantum taxi', max: 44, boost: 62, handling: 1.35 },
   { id: 'polo', name: 'VW Polo Vivo', max: 48, boost: 68, handling: 1.7 },
   { id: 'hilux', name: 'Toyota Hilux bakkie', max: 46, boost: 64, handling: 1.45 },
-  { id: 'saps', name: 'SAPS patrol van', max: 58, boost: 82, handling: 1.5 }
+  { id: 'saps', name: 'SAPS patrol van', max: 58, boost: 82, handling: 1.5 },
+  // player only (Dealer); not in traffic (traffic.js COUNTS golf7: 0)
+  { id: 'golf7', name: 'Golf 7 Sport', max: 60, boost: 84, handling: 1.8 }
 ];
 
 export function vehicleType(id) {
@@ -155,12 +162,13 @@ function firstPaint(id) {
     polo: '#2f6fb5',
     gusheshe: '#b7332c',
     hilux: '#e8e6df',
-    saps: '#f1f3f5'
+    saps: '#f1f3f5',
+    golf7: '#f2f2f0'
   }[id];
 }
 
 // wheel layout of the built-in cars [halfTrack, halfBase, radius] (traffic wheel overlay)
-export const BUILTIN_WHEELS = { quantum: [1.0, 1.75, 0.44], polo: [0.92, 1.28, 0.36], gusheshe: [0.96, 1.44, 0.4], hilux: [1.0, 1.7, 0.46], saps: [1.02, 1.66, 0.44] };
+export const BUILTIN_WHEELS = { quantum: [1.0, 1.75, 0.44], polo: [0.92, 1.28, 0.36], gusheshe: [0.96, 1.44, 0.4], hilux: [1.0, 1.7, 0.46], saps: [1.02, 1.66, 0.44], golf7: [0.8, 1.29, 0.32] };
 
 // One road wheel: tyre + silver rim with five dark spoke gaps, so a turning wheel reads as turning.
 // Axle along X, centred on the origin, outer face at +x.

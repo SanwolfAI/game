@@ -1289,6 +1289,7 @@ void main(){
     // Settings > Seat position opens it; one popup at a time
     seatPanel = new SeatPanel({
       get: () => seat,
+      lim: () => seatLim,
       change: (df, du, dfov) => {
         if (!seatCar) return;
         seat = setSeat(seatCar, { f: seat.f + df, u: seat.u + du, fov: seat.fov + dfov }, seatLim);
@@ -1296,7 +1297,7 @@ void main(){
       },
       reset: () => {
         if (!seatCar) return;
-        seat = resetSeat(seatCar);
+        seat = resetSeat(seatCar, seatLim);
         seatDirty = true;
       },
       onClose: () => {

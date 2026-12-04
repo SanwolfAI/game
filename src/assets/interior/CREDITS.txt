@@ -17,3 +17,7 @@ Downloads: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/<id>/<id>_dif
 Everything else in the cabins (shapes, dials, displays, the Polo's map screen,
 the taxi's route card and stickers) is drawn in code for this game (CC0).
 No photo or model of a real car interior is copied.
+
+golf7-dash.jpg   Golf 7 dash details (vents, trim, glovebox, centre stack, light switch): a
+                 1024x512 atlas cut from our own AI-generated reference picture of the Golf
+                 dashboard (made for this game, 3 Dec 2026; owner approved its use).
