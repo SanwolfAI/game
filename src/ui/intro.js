@@ -13,7 +13,7 @@
     el.parentNode.removeChild(el); // automated test rigs: no intro
     return;
   }
-  var LENGTH = 3500; // ms, matches --in-t in intro.css
+  var LENGTH = 4800; // ms, matches --in-all in intro.css
   var on = true;
   window.__izkIntro = true;
   try {

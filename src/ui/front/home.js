@@ -36,7 +36,7 @@ export function homeScreen({ go, play, hasSave }) {
       <div class="fp-carname"><b></b><small></small></div>
       <button class="fp-arrow" data-car="1" aria-label="Next car">${ico('right')}</button>
     </div>
-    <div class="fp-by">© 2026 SANWOLF TECH</div>
+    <div class="fp-by">© 2026 <span class="fp-byn">SANWOLF TECH<i>GAMES</i></span></div>
     <button class="fp-play">${ico('play')}<span>${hasSave ? 'Continue' : 'Free drive'}</span></button>`;
   const stage = root.querySelector('.fp-stage');
   let g3d = null;
