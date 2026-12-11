@@ -21,6 +21,12 @@
 //   toast(text, s), chatter(who, text)
 //   ui: { offer, scene, chapter, objective, fail, complete, pay }
 //   store: { get() -> object | null, set(object) }
+//   -- taxi shift ('shift' step, all optional; the engine copes without) --
+//   carType() -> vehicle type id               ('quantum' for the taxi)
+//   shiftStops(from, n) -> [{ x, z, yaw, name }] drop-off stops on real roads
+//   riders: { wait(p, n), board(car), alight(car, n), busy(), clear() }
+//   door(hold) -> bool                          the Quantum's sliding door
+//   holdFares(on)                               keep free-roam rank queuing off
 // }
 
 import { MISSIONS, CHAPTERS, STORY_VERSION } from './missions.js';
@@ -33,6 +39,11 @@ const BUMP_MIN = 6; // impact that counts as a bump
 const SPIN_R = 34;
 const GATE_R = 20;
 const CAR_MODES = { car: 1 };
+// taxi shift ('shift' step): stop within SHIFT_R m under SHIFT_KMH km/h at a
+// stop; people only get on / off while the taxi stands (door works < 3 km/h)
+const SHIFT_R = 15;
+const SHIFT_KMH = 8;
+const DOOR_KMH = 3;
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -155,7 +166,7 @@ export class StoryEngine {
       this.save();
       return false;
     }
-    this.#begin(m, { replay: !!a.replay, at: Math.min(a.i || 0, m.steps.length - 1), resumed: true });
+    this.#begin(m, { replay: !!a.replay, at: Math.min(a.i || 0, m.steps.length - 1), resumed: true, car: a.car || null });
     return true;
   }
 
@@ -202,9 +213,9 @@ export class StoryEngine {
     this.#emit('quit', { id: m.id });
   }
 
-  #begin(m, { replay, at, resumed }) {
+  #begin(m, { replay, at, resumed, car }) {
     this.#cleanup();
-    this.run = { m, replay, i: -1, step: null, st: null, wait: false };
+    this.run = { m, replay, i: -1, step: null, st: null, wait: false, prevCar: car || null };
     this.laterId = null;
     this.s.active = { id: m.id, i: at, replay: !!replay };
     this.save();
@@ -233,6 +244,7 @@ export class StoryEngine {
     const st = (r.st = { t: 0, bumps: 0, bumpCd: 0, strikes: 0, over: 0, said: 0, start: { x: me.x, z: me.z, yaw: me.yaw }, hold: 0 });
     // checkpoint: scenes and instant steps replay from here after a reload
     this.s.active = { id: r.m.id, i, replay: !!r.replay };
+    if (r.prevCar) this.s.active.car = r.prevCar;
     this.save();
     this.#emit('step', { id: r.m.id, step: i, kind: step.do });
     const ctx = this.ctx;
@@ -287,6 +299,9 @@ export class StoryEngine {
       case 'follow':
       case 'race':
         this.#setupChase(step, st);
+        break;
+      case 'shift':
+        this.#setupShift(step, st);
         break;
       default:
         console.warn('[IZK story] unknown step', step.do);
@@ -385,6 +400,7 @@ export class StoryEngine {
     if (!r || !r.st) return;
     if (r.st.actor) this.ctx.removeActor(r.st.actor);
     r.st.actor = null;
+    if (this.ctx.riders) this.ctx.riders.clear();
     this.ctx.pax(null);
     this.ctx.crowd(null);
     this.ctx.beacon(null);
@@ -392,6 +408,11 @@ export class StoryEngine {
 
   #cleanup() {
     this.#cleanStep();
+    // the taxi shift lent you the Quantum: your own car comes back
+    const r = this.run;
+    if (r && r.prevCar && r.prevCar !== 'quantum' && this.ctx.carType && this.ctx.carType() === 'quantum') this.ctx.giveCar(r.prevCar, null);
+    if (r) r.prevCar = null;
+    if (r && this.ctx.holdFares && r.m.steps.some((q) => q.do === 'shift')) this.ctx.holdFares(false);
     if (this.run) this.ctx.waypoint(null);
     this.ctx.pax(null);
     this.ctx.crowd(null);
@@ -458,6 +479,7 @@ export class StoryEngine {
     const r = this.run;
     if (!r || !r.st || r.wait || r.failed) return;
     const step = r.step;
+    if (step.do === 'shift') return this.#shiftBump(impact, step, r.st);
     if (!step.fragile || impact < BUMP_MIN || r.st.bumpCd > 0) return;
     r.st.bumpCd = 1.2;
     r.st.bumps++;
@@ -477,7 +499,8 @@ export class StoryEngine {
     const step = r.step;
     const me = ctx.me();
     if (st.bumpCd > 0) st.bumpCd -= dt;
-    const needCar = step.mode === 'car' || step.do === 'follow' || step.do === 'race' || step.do === 'spin';
+    if (step.do === 'shift' && ctx.holdFares) ctx.holdFares(true);
+    const needCar = step.mode === 'car' || step.do === 'follow' || step.do === 'race' || step.do === 'spin' || step.do === 'shift';
     st.noCar = needCar && !CAR_MODES[me.mode];
     if (st.noCar) {
       this.#objective();
@@ -511,6 +534,9 @@ export class StoryEngine {
         break;
       case 'spin':
         this.#tickSpin(dt, me, step, st);
+        break;
+      case 'shift':
+        this.#tickShift(dt, me, step, st);
         break;
       case 'follow':
       case 'race':
@@ -639,6 +665,221 @@ export class StoryEngine {
     this.#objectiveThrottled(dt);
   }
 
+  // ---------------- taxi shift (Career: taxi driver story job) ----------------
+  // step: { do: 'shift', at (rank place), stops: [min, max], load, fare,
+  //         target, pickups: [min, max], chatter: [[when, who, text]],
+  //         good: [[who, text]], short: [[who, text]], text }
+  // when: 0 = pulling off from the rank, n = after stop n, -1 = heading back.
+  // Phases: rank (drive into the bay) -> load (door open, people get in) ->
+  // drive (to stop k) -> drop (door open, people out, fares paid) -> ... ->
+  // back (to the rank) -> the owner counts the money (good / short scene).
+  #setupShift(step, st) {
+    const ctx = this.ctx;
+    const r = this.run;
+    st.rank = ctx.place(step.at);
+    // lend the player the Quantum (their own car comes back at the end)
+    if (ctx.carType) {
+      const cur = ctx.carType();
+      if (!r.prevCar && cur && cur !== 'quantum') {
+        r.prevCar = cur;
+        this.s.active.car = cur;
+        this.save();
+      }
+      if (cur !== 'quantum') ctx.giveCar('quantum', st.rank);
+    }
+    if (ctx.holdFares) ctx.holdFares(true);
+    const lo = (step.stops && step.stops[0]) || 3;
+    const hi = (step.stops && step.stops[1]) || lo;
+    const n = lo + Math.floor(Math.random() * (hi - lo + 1));
+    let stops = ctx.shiftStops ? ctx.shiftStops(st.rank, n) : null;
+    if (!stops || !stops.length) {
+      // no world helper (tests): stops on a loop around the rank
+      stops = [];
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        stops.push({ x: st.rank.x + Math.cos(a) * 900, z: st.rank.z + Math.sin(a) * 900, yaw: 0, name: `Stop ${k + 1}` });
+      }
+    }
+    st.stops = stops;
+    st.k = 0;
+    st.phase = 'rank';
+    st.onboard = 0;
+    st.fares = 0;
+    st.refunds = 0;
+    st.paid = false;
+    st.said = 0;
+    st.goal = st.rank;
+    st.d0 = Math.max(SHIFT_R + 1, dist(ctx.me(), st.rank));
+    ctx.waypoint({ x: st.rank.x, z: st.rank.z, name: st.rank.name });
+    ctx.beacon(st.rank, 'pax');
+    if (ctx.riders) ctx.riders.wait(st.rank, 4);
+  }
+
+  #shiftChat(step, st, when) {
+    if (!step.chatter) return;
+    for (const c of step.chatter) if (c[0] === when) this.ctx.chatter(c[1], c[2]);
+  }
+
+  #shiftGo(step, st) {
+    const ctx = this.ctx;
+    if (st.k >= st.stops.length) {
+      st.phase = 'back';
+      st.goal = st.rank;
+      ctx.waypoint({ x: st.rank.x, z: st.rank.z, name: `Back to ${st.rank.name}` });
+      ctx.beacon(st.rank, 'goal');
+      this.#shiftChat(step, st, -1);
+      return;
+    }
+    const p = st.stops[st.k];
+    st.phase = 'drive';
+    st.goal = p;
+    const last = st.k === st.stops.length - 1;
+    // a few people wait at some stops (not the last): they pay when they get in
+    const pk = step.pickups || [0, 2];
+    p.on = last ? 0 : pk[0] + Math.floor(Math.random() * (pk[1] - pk[0] + 1));
+    ctx.waypoint({ x: p.x, z: p.z, name: `Stop ${st.k + 1}: ${p.name}` });
+    ctx.beacon(p, p.on ? 'pax' : 'goal');
+    if (ctx.riders && p.on) ctx.riders.wait(p, Math.min(2, p.on));
+  }
+
+  // bumps cost money: a passenger wants the fare back (no fail, it's a job)
+  #shiftBump(impact, step, st) {
+    if (impact < BUMP_MIN || st.bumpCd > 0 || !st.onboard) return;
+    st.bumpCd = 1.5;
+    const back = Math.min(st.fares, step.fare || 18);
+    st.fares -= back;
+    st.refunds++;
+    this.ctx.toast(back ? `Eish! A passenger wants R${back} back for that bump` : 'Eish! The passengers are not happy', 2.4);
+  }
+
+  #tickShift(dt, me, step, st) {
+    const ctx = this.ctx;
+    const fare = step.fare || 18;
+    const d = dist(me, st.goal);
+    const busy = ctx.riders ? ctx.riders.busy() : false;
+    st.slow = false;
+    st.waitMove = false;
+    if (st.phase === 'rank' || st.phase === 'drive' || st.phase === 'back') {
+      if (d < SHIFT_R && me.kmh < SHIFT_KMH) {
+        st.hold += dt;
+        if (st.hold > 0.5) {
+          st.hold = 0;
+          if (st.phase === 'back') return this.#shiftEnd(step, st);
+          ctx.beacon(null);
+          if (st.phase === 'rank') {
+            st.phase = 'load';
+            st.t = 0;
+            ctx.toast('Door open. Passengers are getting in', 2.2);
+          } else {
+            const p = st.goal;
+            const left = st.stops.length - st.k;
+            const off = left <= 1 ? st.onboard : Math.max(1, Math.min(st.onboard - 1, Math.round(st.onboard / left + (Math.random() - 0.5) * 2)));
+            p.off = off;
+            st.phase = 'drop';
+            st.t = 0;
+            st.paid = false;
+            if (ctx.riders) ctx.riders.alight(me, Math.min(p.on ? 2 : 3, off));
+          }
+          if (ctx.door) ctx.door(3);
+        }
+      } else {
+        st.hold = 0;
+        if (d < SHIFT_R && me.kmh >= SHIFT_KMH) st.slow = true;
+      }
+    } else if (st.phase === 'load' || st.phase === 'drop') {
+      // nobody gets on or off a moving taxi
+      if (me.kmh >= DOOR_KMH || dist(me, st.goal) > SHIFT_R + 6) {
+        if (st.phase === 'drop' && st.paid) {
+          // everyone is out and paid: off to the next stop
+          st.k++;
+          this.#shiftChat(step, st, st.k);
+          this.#shiftGo(step, st);
+          this.#objectiveThrottled(dt);
+          return;
+        }
+        st.waitMove = true;
+        st.nagT = (st.nagT || 0) - dt;
+        if (st.nagT <= 0) {
+          st.nagT = 3;
+          ctx.toast(st.phase === 'load' ? 'Wait! People are still getting in' : 'Wait! People are still getting out', 2);
+        }
+        if (dist(me, st.goal) > 60) {
+          // drove off: back to that stop
+          st.phase = st.phase === 'load' ? 'rank' : 'drive';
+          ctx.beacon(st.goal, st.phase === 'rank' ? 'pax' : 'goal');
+          if (ctx.riders) ctx.riders.clear();
+        }
+        this.#objectiveThrottled(dt);
+        return;
+      }
+      if (ctx.door) ctx.door(2);
+      st.t += dt;
+      if (st.phase === 'load') {
+        if (st.t > 1.2 && ctx.riders && !st.boarded) {
+          st.boarded = true;
+          ctx.riders.board(me);
+        }
+        if (st.t > 5 && !busy) {
+          st.boarded = false;
+          st.onboard = step.load || 14;
+          st.fares += st.onboard * fare;
+          ctx.toast(`${st.onboard} on board, R${st.onboard * fare} in fares. Hamba (go)!`, 2.6);
+          this.#shiftChat(step, st, 0);
+          this.#shiftGo(step, st);
+        }
+      } else {
+        const p = st.goal;
+        if (!st.paid && st.t > 1.4) {
+          st.paid = true;
+          st.onboard -= p.off;
+          let msg = `${p.off} got off at ${p.name}`;
+          if (p.on) {
+            const on = Math.min(p.on, (step.load || 14) - st.onboard);
+            p.on = on;
+            st.onboard += on;
+            st.fares += on * fare;
+            msg += `. ${on} more got in: +R${on * fare}`;
+            if (ctx.riders) ctx.riders.board(me);
+          }
+          ctx.toast(msg, 2.6);
+        }
+        if (st.paid && st.t > (p.on ? 5 : 2.6) && !busy) {
+          st.k++;
+          this.#shiftChat(step, st, st.k);
+          this.#shiftGo(step, st);
+        }
+      }
+    }
+    this.#objectiveThrottled(dt);
+  }
+
+  // back at the rank: the owner takes the daily target, the rest is yours
+  #shiftEnd(step, st) {
+    const r = this.run;
+    const ctx = this.ctx;
+    const target = step.target || 0;
+    const keep = Math.max(0, st.fares - target);
+    if (keep && !r.replay) {
+      ctx.addMoney(keep);
+      this.s.earned = (this.s.earned || 0) + keep;
+    }
+    st.result = { fares: st.fares, target, keep, refunds: st.refunds };
+    this.#emit('shift', { id: r.m.id, ...st.result });
+    ctx.beacon(null);
+    ctx.waypoint(null);
+    const fill = (t) => t.replace(/\{(\w+)\}/g, (_, k) => (k in st.result ? String(st.result[k]) : _));
+    const lines = (st.fares >= target ? step.good : step.short) || [];
+    r.wait = true;
+    ctx.ui.objective(null);
+    const i = r.i;
+    ctx.ui.scene(
+      lines.map((l) => [l[0], fill(l[1])]),
+      () => {
+        if (this.run === r && r.i === i) this.#advance();
+      }
+    );
+  }
+
   // ---------------- offers at mission start markers ----------------
   #watchStart() {
     const m = this.next();
@@ -726,6 +967,14 @@ export class StoryEngine {
         parts.push({ k: 'pos', t: st.pos === 1 ? '1st' : '2nd', warn: st.pos !== 1 });
         parts.push({ k: 'ring', t: `ring ${Math.min(st.g + 1, st.gates.length - 1)}/${st.gates.length - 1}` });
       }
+    } else if (step.do === 'shift') {
+      if (st.phase !== 'load' && st.phase !== 'drop') km = st.goal ? fmtD(dist(me, st.goal)) : null;
+      // compact: where you are in the shift + fares against the owner's target
+      const where = st.phase === 'rank' || st.phase === 'load' ? 'load at rank' : st.phase === 'back' ? 'back to rank' : `stop ${Math.min(st.k + 1, st.stops.length)}/${st.stops.length}`;
+      if (st.slow) parts.push({ k: 'where', t: 'stop here', warn: true });
+      else if (st.waitMove) parts.push({ k: 'where', t: 'wait', warn: true });
+      else parts.push({ k: 'where', t: where });
+      parts.push({ k: 'fares', t: `R${st.fares}/R${step.target || 0}`, warn: st.phase === 'back' && st.fares < (step.target || 0) });
     } else if (step.do === 'licence') parts.push({ k: 'lic', t: step.need === 'learner' ? "learner's test" : step.need === 'prdp' ? 'PrDP test' : 'licence test' });
     this.ctx.ui.objective({ label: this.label(r.m), title: r.m.title, text, km, timer, parts, color: ch.color, icon: r.m.icon });
   }

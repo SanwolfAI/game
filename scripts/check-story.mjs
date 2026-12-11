@@ -18,7 +18,7 @@ const ok = (cond, msg) => {
 };
 
 // ---------- 1. data ----------
-const KINDS = new Set(['scene', 'reach', 'licence', 'follow', 'race', 'spin', 'earn', 'pay', 'car']);
+const KINDS = new Set(['scene', 'reach', 'licence', 'follow', 'race', 'spin', 'earn', 'pay', 'car', 'shift']);
 const ids = new Set();
 for (const m of MISSIONS) {
   ok(!ids.has(m.id), `duplicate mission id ${m.id}`);
@@ -169,6 +169,10 @@ function playStep(eng, w, dt) {
       break;
     case 'follow':
       if (st.actor) Object.assign(me, { x: st.actor.x - 15, z: st.actor.z, kmh: 40 });
+      break;
+    case 'shift':
+      // stand still at the rank / the next stop (scripts/check-taxi-career.mjs plays it in detail)
+      if (st.goal) Object.assign(me, { x: st.goal.x + 2, z: st.goal.z, kmh: 0, mode: 'car' });
       break;
     case 'race': {
       const g = st.gates[st.g];

@@ -1456,6 +1456,9 @@ void main(){
         setCar: (type) => {
           if (type !== vehicle.typeId && VEHICLE_TYPES.some((t) => t.id === type)) vehicle.setType(type);
         },
+        // Career taxi shift: which car you drive, and the Quantum's sliding door
+        carType: () => vehicle.typeId,
+        door: (hold) => (inVehicle && !riding() ? vehicle.taxiDoor(hold) : false),
       },
     });
   } catch (err) {
