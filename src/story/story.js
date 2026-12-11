@@ -15,8 +15,10 @@
 
 import * as THREE from '../../vendor/three/three.module.js';
 import { toXZ } from '../core/geo.js';
+import { sectionAt } from '../core/sections.js';
 import { dialogOpen } from '../ui/dialogs.js';
 import { PathMover, carMeshClone } from '../game/taxiRide.js';
+import { Human, humansReady, skinTone, hairTone, pickModel } from '../game/humans.js';
 import { StoryEngine } from './engine.js';
 import { StoryUI, icon } from './ui.js';
 import { MISSIONS, CHAPTERS, PLACES } from './missions.js';
@@ -243,7 +245,221 @@ export class Story {
         pay: (amount, what, have, cb) => this.ui.pay(amount, what, have, cb),
       },
       store: store(),
+      // ---- Career taxi shift (engine 'shift' step) ----
+      carType: () => (H.carType ? H.carType() : null),
+      door: (hold) => (H.door ? H.door(hold) : false),
+      // free-roam rank queuing (fares.js) stays off while the shift runs:
+      // no rank job, and its cool-down never runs out (fares.js not changed)
+      holdFares: (on) => {
+        if (!fares) return;
+        if (on) {
+          if (fares.job) fares.cancel();
+          if (fares.cool < 2) fares.cool = 2;
+        } else if (fares.cool < 10) fares.cool = 10; // time to drive out of the bay
+      },
+      shiftStops: (from, n) => this.#shiftStops(from, n),
+      riders: this.#riders(),
     };
+  }
+
+  // ---------------- taxi shift: stops on real roads ----------------
+  // A chain of n kerb stops, each 650-1300 m from the last, on ordinary
+  // through roads (no freeways, ramps or bridges), named after their road.
+  #shiftStops(from, n) {
+    const ok = (r) => r.rank >= 3 && r.rank <= 7 && !r.bridge && !r.elevated && !(r.cls && r.cls.endsWith('_link'));
+    const out = [];
+    let bx = from.x;
+    let bz = from.z;
+    let heading = Math.random() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      let got = null;
+      for (let t = 0; t < 10 && !got; t++) {
+        const a = heading + (Math.random() - 0.5) * (t < 5 ? 1.6 : 4);
+        const L = 650 + Math.random() * 650;
+        const nr = this.roads.nearestRoad(bx + Math.sin(a) * L, bz + Math.cos(a) * L, 260, ok);
+        if (!nr) continue;
+        const far = Math.hypot(nr.x - from.x, nr.z - from.z) > 450 && out.every((q) => Math.hypot(nr.x - q.x, nr.z - q.z) > 450);
+        if (!far) continue;
+        const l = Math.hypot(nr.dirX, nr.dirZ) || 1;
+        const yaw = Math.atan2(nr.dirX / l, nr.dirZ / l);
+        const off = Math.max(1.6, nr.road.width / 2 - 1.8);
+        // the kerb lane on the left (SA drives on the left)
+        // named after its road; numbered OSM streets ("108529 Street") use the township section
+        const rn = nr.road.name && !/^\d/.test(nr.road.name) ? nr.road.name : null;
+        const sec = rn ? null : sectionAt(nr.x, nr.z);
+        const name = rn || (sec && sec.label) || `Stop ${k + 1}`;
+        got = { x: nr.x + Math.cos(yaw) * off, z: nr.z - Math.sin(yaw) * off, yaw, name };
+        heading = a;
+      }
+      if (!got) break;
+      out.push(got);
+      bx = got.x;
+      bz = got.z;
+      // turn the route back toward the rank after the middle stop
+      if (k >= Math.floor(n / 2)) heading = Math.atan2(from.x - bx, from.z - bz);
+    }
+    return out;
+  }
+
+  // ---------------- taxi shift: the people who get in and out ----------------
+  // At most 4 people, made once and reused: real animated Humans (humans.js)
+  // when the models are loaded, else a cheap capsule body + head. Nothing is
+  // allocated per frame; only visible ones animate.
+  #riders() {
+    const list = [];
+    const story = this;
+    const SPEED = 1.5;
+    let shared = null;
+    const make = (i) => {
+      const g = new THREE.Group();
+      let h = null;
+      if (humansReady()) {
+        try {
+          const r = ((i * 0.37 + 0.11) % 1) || 0.5;
+          h = new Human(pickModel(i % 2 === 1, false, r, false));
+          const sk = skinTone((i * 0.19) % 0.78);
+          h.paint({ skin: sk.color, hair: hairTone(sk.eth, r), top: new THREE.Color([0xd23b2f, 0x2f6fd2, 0xf2c230, 0x3a9a4a][i % 4]), bottom: new THREE.Color(0x24324d), shoe: new THREE.Color(0x1a1a1a) });
+          g.add(h.root);
+        } catch (e) {
+          h = null;
+        }
+      }
+      if (!h) {
+        if (!shared) {
+          shared = {
+            body: new THREE.CapsuleGeometry(0.25, 0.95, 3, 6).translate(0, 0.73, 0),
+            head: new THREE.SphereGeometry(0.16, 8, 6).translate(0, 1.5, 0),
+            skin: new THREE.MeshLambertMaterial({ color: 0x4a2e1f }),
+            tops: [0xd23b2f, 0x2f6fd2, 0xf2c230, 0x3a9a4a].map((c) => new THREE.MeshLambertMaterial({ color: c })),
+          };
+        }
+        g.add(new THREE.Mesh(shared.body, shared.tops[i % 4]), new THREE.Mesh(shared.head, shared.skin));
+      }
+      g.visible = false;
+      story.group.add(g);
+      return { g, h, x: 0, z: 0, tx: 0, tz: 0, state: 'off', delay: 0 };
+    };
+    const get = () => {
+      if (!list.length) for (let i = 0; i < 4; i++) list.push(make(i));
+      return list;
+    };
+    const place = (q) => {
+      q.g.position.set(q.x, story.hf.heightAt(q.x, q.z), q.z);
+    };
+    // the sliding door is on the left (kerb) side, a little behind the middle
+    const door = (car, out) => {
+      const lx = Math.cos(car.yaw);
+      const lz = -Math.sin(car.yaw);
+      out.x = car.x + lx * 1.5 - Math.sin(car.yaw) * 0.4;
+      out.z = car.z + lz * 1.5 - Math.cos(car.yaw) * 0.4;
+      out.lx = lx;
+      out.lz = lz;
+      return out;
+    };
+    const dp = { x: 0, z: 0, lx: 0, lz: 0 };
+    const api = {
+      // n people stand on the pavement by p, facing the road
+      wait(p, n) {
+        const L = get();
+        const lx = Math.cos(p.yaw || 0);
+        const lz = -Math.sin(p.yaw || 0);
+        const fx = Math.sin(p.yaw || 0);
+        const fz = Math.cos(p.yaw || 0);
+        let k = 0;
+        for (const q of L) {
+          if (k >= n) break;
+          if (q.state === 'alight') continue;
+          q.x = p.x + lx * 3.4 + fx * (k - 1.5) * 1.2;
+          q.z = p.z + lz * 3.4 + fz * (k - 1.5) * 1.2;
+          q.state = 'wait';
+          q.delay = 0;
+          q.g.rotation.y = Math.atan2(-lx, -lz);
+          q.g.visible = true;
+          if (q.h) q.h.play('Idle', 0);
+          place(q);
+          k++;
+        }
+      },
+      // everyone waiting walks to the taxi door, one after the other, and gets in
+      board(car) {
+        door(car, dp);
+        let k = 0;
+        for (const q of get()) {
+          if (q.state !== 'wait') continue;
+          q.state = 'board';
+          q.tx = dp.x;
+          q.tz = dp.z;
+          q.delay = k * 0.7;
+          k++;
+        }
+      },
+      // n people step out of the door and walk off along the pavement
+      alight(car, n) {
+        door(car, dp);
+        const fx = Math.sin(car.yaw);
+        const fz = Math.cos(car.yaw);
+        let k = 0;
+        for (const q of get()) {
+          if (k >= n) break;
+          if (q.state !== 'off') continue;
+          q.state = 'alight';
+          q.x = dp.x;
+          q.z = dp.z;
+          q.tx = dp.x + dp.lx * 3 + fx * (k % 2 ? 5 : -5);
+          q.tz = dp.z + dp.lz * 3 + fz * (k % 2 ? 5 : -5);
+          q.delay = 0.3 + k * 0.7;
+          q.g.visible = false;
+          k++;
+        }
+      },
+      busy() {
+        for (const q of list) if (q.state === 'board' || q.state === 'alight') return true;
+        return false;
+      },
+      clear() {
+        for (const q of list) {
+          q.state = 'off';
+          q.g.visible = false;
+        }
+      },
+      // per frame (Story.update)
+      update(dt, px, pz) {
+        for (const q of list) {
+          if (q.state === 'off') continue;
+          if (q.state === 'wait') {
+            if (q.h && q.g.visible && Math.abs(q.x - px) < 70 && Math.abs(q.z - pz) < 70) q.h.update(dt);
+            continue;
+          }
+          if (q.delay > 0) {
+            q.delay -= dt;
+            if (q.delay > 0) {
+              if (q.h && q.g.visible) q.h.update(dt);
+              continue;
+            }
+            q.g.visible = true;
+            if (q.h) q.h.play('Walk', 0.2);
+            if (q.h) q.h.setSpeed('Walk', SPEED);
+          }
+          const dx = q.tx - q.x;
+          const dz = q.tz - q.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.25) {
+            // in the taxi, or gone round the corner
+            q.state = 'off';
+            q.g.visible = false;
+            continue;
+          }
+          const s = Math.min(d, SPEED * dt);
+          q.x += (dx / d) * s;
+          q.z += (dz / d) * s;
+          q.g.rotation.y = Math.atan2(dx, dz);
+          place(q);
+          if (q.h) q.h.update(dt);
+        }
+      },
+    };
+    this.shiftRiders = api;
+    return api;
   }
 
   // ---------------- 3D markers ----------------
@@ -458,6 +674,13 @@ export class Story {
     this.time += dt;
     this.ui.tick(dt);
     this.engine.update(dt);
+    // the shift's end scene is a popup (engine paused): keep rank queuing off
+    const rs = this.engine.run;
+    if (rs && rs.step && rs.step.do === 'shift') this.engine.ctx.holdFares(true);
+    if (this.shiftRiders) {
+      const e = this.hooks.entity();
+      this.shiftRiders.update(dt, e.x, e.z);
+    }
     // the next mission's start marker (only while no mission runs)
     const nx = !this.engine.run ? this.engine.next() : null;
     const sm = this.startMark;

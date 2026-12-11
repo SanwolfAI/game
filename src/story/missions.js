@@ -29,6 +29,12 @@
 //   earn    { amount, text }   (money earned while the step runs)
 //   pay     { amount, what, text }
 //   car     { type, at }       (hands over / parks the car at a place)
+//   shift   { at (rank), stops: [min, max], load, fare, target, pickups:
+//             [min, max], chatter: [[when, who, text]], good, short, text }
+//             a taxi driver shift in the owner's Quantum: load at the rank,
+//             drop people at stops on real roads, fares minus the owner's
+//             daily target are yours (engine.js #tickShift). good / short:
+//             the owner's lines, {fares} {target} {keep} {refunds} filled in.
 // time: { limit } seconds, or { avg (m/s), extra (s) } from the route length.
 
 export const STORY_VERSION = 1;
@@ -636,6 +642,61 @@ export const MISSIONS = [
           ['bongz', 'Ntombi chose well, mfana.'],
           ['sizwe', 'Ngiyabonga (thank you), everyone. This is just the start.'],
           ['story', 'THE END... for now. Your business is open. Keep working Durban: deliveries, taxi shifts and spin shows.'],
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c3taxi',
+    chapter: 'c3',
+    title: 'Full Load',
+    icon: 'taxi',
+    start: 'bridgeRank',
+    car: true,
+    blurb: "After the opening: a Saturday shift in Baba Mthembu's Quantum. Load at Bridge City, drop people off, beat the daily target.",
+    summary: "With the Wash & Go open, Sizwe drove a full Saturday shift in Baba Mthembu's Quantum from Bridge City rank. Baba Mthembu gave him a seat for any Saturday.",
+    reward: { money: 300, note: 'Baba Mthembu: Saturday bonus' },
+    steps: [
+      {
+        do: 'scene',
+        lines: [
+          ['mthembu', 'Sizwe! The businessman with the car wash. Congratulations on your daughter, Melokuhle.'],
+          ['mthembu', 'Today is Saturday, month-end. My driver is at a family wedding and the rank is full of people.'],
+          ['mthembu', 'My white Quantum has 14 seats. Load here at Bridge City, then drop people at their stops.'],
+          ['mthembu', 'The fare is R18. My daily target is R220. Everything above the target, you keep.'],
+          ['sizwe', 'And if I come back under the target, Baba?'],
+          ['mthembu', 'Then we talk. And a bump makes people ask for their money back. Drive smooth.'],
+          ['zanele', 'Papa, he IS smooth. And Tsepo can run the Wash & Go for one day. Sharp sharp (okay, cool), Sizwe!'],
+          ['mthembu', 'Mm. Smooth is money. Hamba kahle (go well), mfana.'],
+        ],
+      },
+      { do: 'licence', need: 'prdp', text: 'Taxi work needs a PrDP (driving permit for passengers): get it at a testing ground' },
+      {
+        do: 'shift',
+        at: 'bridgeRank',
+        stops: [2, 4],
+        load: 14,
+        fare: 18,
+        target: 220,
+        pickups: [0, 2],
+        text: 'Stop in the bay so people can get in, drop them at each stop (under 8 km/h), then bring the Quantum back',
+        chatter: [
+          [0, 'sizwe', 'Fourteen on board. Ntombi rests today. Quantum, sebenza (work)!'],
+          [1, 'story', 'The front-seat passenger counts the fares and passes the change back. Nobody misses a cent.'],
+          [2, 'zanele', '(on the phone) Papa says people are phoning him: the new driver stops nicely!'],
+          [3, 'story', 'A gogo (granny) at the back starts a gospel song. Half the taxi sings along.'],
+          [-1, 'sizwe', 'Empty taxi. Back to the rank. Baba Mthembu is waiting with his little notebook.'],
+        ],
+        good: [
+          ['mthembu', 'Let me count... R{fares}. The target is R{target}. Yebo (yes)! You keep R{keep}.'],
+          ['mthembu', 'People called me. They say the new driver does not shout and does not fly over the humps.'],
+          ['sizwe', 'Ngiyabonga, Baba. R{keep}! That is nappies for Melokuhle. Nomsa will be happy.'],
+          ['mthembu', 'Heh. Come back any Saturday. The seat is yours.'],
+        ],
+        short: [
+          ['mthembu', 'R{fares}? The target is R{target}, mfana. The Quantum is not a toy.'],
+          ['sizwe', 'Eish, Baba. The bumps... people wanted their money back.'],
+          ['mthembu', 'This time I let it go. You brought my taxi back in one piece. Next time, smooth like Sunday church.'],
         ],
       },
     ],
