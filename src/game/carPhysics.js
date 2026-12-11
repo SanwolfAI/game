@@ -21,7 +21,8 @@ const PHYS = {
   quantum: { a0: 5.2, vk: 22, vmax: 50, mass: 2300 },
   polo: { a0: 6.2, vk: 26, vmax: 62, mass: 1100 },
   hilux: { a0: 5.8, vk: 24, vmax: 58, mass: 1900 },
-  saps: { a0: 6.6, vk: 28, vmax: 66, mass: 2100 }
+  saps: { a0: 6.6, vk: 28, vmax: 66, mass: 2100 },
+  golf7: { a0: 7.0, vk: 30, vmax: 68, mass: 1350 }
 };
 
 // full-pedal deceleration with ABS on dry tar (m/s²)

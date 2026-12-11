@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { slab, across, Baker as KitBaker, canvasTex, noise, cabinMaterial, shinyMaterial, LiveScreen, addHands, setNeedle, setCabinFill, setCabinDaylight, dashWarp, bonnetGeo, bonnetMaterial } from './cabinKit.js';
-import { buildPolo, buildQuantum, buildHilux, screenData } from './cabins.js';
+import { buildPolo, buildQuantum, buildHilux, buildGolf7, screenData } from './cabins.js';
 import { driveState } from './drive.js';
 import { WORLD } from '../world/worldLight.js';
 
@@ -909,6 +909,7 @@ const BUILDERS = {
   quantum: () => buildQuantum(),
   hilux: () => buildHilux('hilux'),
   saps: () => buildHilux('saps'),
+  golf7: () => buildGolf7(),
   generic: () => buildGeneric()
 };
 

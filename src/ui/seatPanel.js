@@ -33,8 +33,9 @@ const cm = (m) => {
 
 export class SeatPanel {
   // get(): the seat now; change(df, du, dfov): nudge it; reset(); onClose()
-  constructor({ get, change, reset, onClose }) {
+  constructor({ get, change, reset, onClose, lim }) {
     this.get = get;
+    this.lim = lim || (() => null); // the cabin's seat limits (its own default FOV)
     this.change = change;
     this.doReset = reset;
     this.onClose = onClose;
@@ -110,7 +111,7 @@ export class SeatPanel {
     this.vals.f.textContent = cm(s.f);
     this.vals.u.textContent = cm(s.u);
     this.vals.fov.textContent = s.fov + '\u00b0';
-    this.resetBtn.disabled = isDefault(s);
+    this.resetBtn.disabled = isDefault(s, this.lim());
   }
 
   open() {
