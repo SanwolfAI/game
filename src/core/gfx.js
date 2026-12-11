@@ -117,7 +117,13 @@ export function pxScale() {
   const L = lim();
   // the start never draws fewer than 1 pixel per CSS pixel (the old budget look)
   const st = startScale == null ? L.start : Math.max(L.soft, Math.min(L.start, Math.max(startScale, 1 / baseDpr())));
-  return scaleLive == null ? Math.min(L.max, st) : scaleLive;
+  return Math.min(safeCap, scaleLive == null ? Math.min(L.max, st) : scaleLive);
+}
+// Safe mode (main.js GPU watchdog, Freeze fix 2): a ceiling on the drawing
+// scale that holds over every Picture setting (Sharp included). 1 = no cap.
+let safeCap = 1;
+export function setSafeScaleCap(v) {
+  safeCap = Math.max(MIN_PX / 3, Math.min(1, Number(v) || 1));
 }
 export function nativePx() {
   if (pxFixed) return pxFixed;

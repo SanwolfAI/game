@@ -1188,7 +1188,7 @@ export class RoadNetwork {
       const k = cx * 100000 + cz;
       let c = this.cells.get(k);
       if (!c) {
-        c = { x: (cx + 0.5) * MESH_CELL, z: (cz + 0.5) * MESH_CELL, major: new Buf(), minor: new Buf(), struct: new Buf(), cbd: new Buf(), meshes: [] };
+        c = { x: (cx + 0.5) * MESH_CELL, z: (cz + 0.5) * MESH_CELL, minX: cx * MESH_CELL, minZ: cz * MESH_CELL, major: new Buf(), minor: new Buf(), struct: new Buf(), cbd: new Buf(), meshes: [], inScene: true };
         this.cells.set(k, c);
       }
       return c;
@@ -1403,10 +1403,49 @@ export class RoadNetwork {
     }
   }
 
+  // ---- township streaming (Freeze fix 2, 11 Dec 2026) ----------------------
+  // Only the asphalt / structure cells inside the townships the streamer holds
+  // (yours plus its neighbours) are in the scene; the rest stay out, so the
+  // GPU never gets them. boxes: [{minX,maxX,minZ,maxZ}] or null = everything
+  // (streaming off). A dropped cell's GPU buffers are freed (its CPU copy is
+  // kept, see main.js keepCpu) and it is uploaded again when you come back.
+  setActiveAreas(boxes) {
+    let added = 0;
+    let removed = 0;
+    for (const c of this.cells.values()) {
+      let on = !boxes;
+      if (boxes) {
+        const x1 = c.minX + MESH_CELL;
+        const z1 = c.minZ + MESH_CELL;
+        for (const b of boxes) {
+          if (c.minX <= b.maxX && x1 >= b.minX && c.minZ <= b.maxZ && z1 >= b.minZ) {
+            on = true;
+            break;
+          }
+        }
+      }
+      if (on === c.inScene) continue;
+      c.inScene = on;
+      for (const m of c.meshes) {
+        if (on) this.group.add(m);
+        else {
+          this.group.remove(m);
+          m.geometry.dispose(); // GPU only; the arrays stay for the next upload
+        }
+      }
+      if (on) added++;
+      else removed++;
+    }
+    this.activeCells = 0;
+    for (const c of this.cells.values()) if (c.inScene) this.activeCells++;
+    return { added, removed, active: this.activeCells, total: this.cells.size };
+  }
+
   // ---- per-frame streaming of detail (markings, kerbs, sidewalks) ----------
   update(camX, camZ, budget = 2) {
     let built = 0;
     for (const c of this.cells.values()) {
+      if (!c.inScene) continue;
       const d = Math.hypot(c.x - camX, c.z - camZ) - MESH_CELL * 0.7;
       for (const m of c.meshes) m.visible = d < m.userData.far * this.range;
     }

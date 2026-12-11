@@ -51,7 +51,8 @@ import { Water } from './world/water.js';
 import { LandmarkLayer, CATS as LM_CATS } from './world/landmarkLayer.js';
 import { Grounds } from './world/grounds.js';
 import { SHADOW, blobMaterial } from './world/blobShadow.js';
-import { GFX, nativePx, pxScale, setPxScale, pictureLimits, takePictureDirty } from './core/gfx.js';
+import { GFX, nativePx, pxScale, setPxScale, pictureLimits, takePictureDirty, setSafeScaleCap } from './core/gfx.js';
+import { FramePacer, getFps, getSafeMode } from './core/frameCap.js';
 import { mirrorFrame } from './core/mirrorCache.js';
 import { Kasi } from './world/kasi.js';
 import { OsmDetail } from './world/osmDetail.js';
@@ -219,7 +220,11 @@ async function main() {
   const groundMat = createGroundMaterial(buildLandcover(areaData?.areas, coverBox), coverBox);
   const terrain = buildTerrain(hf, coastXZ, 2, groundMat);
   hf.renderStep = 2; // roads sample the rendered (decimated) terrain too
-  const landuse = buildLanduse(hf, data.landuse);
+  // Map streaming (on by default, Freeze fix 2): landuse is built per township
+  // as the streamer loads it (below), not for the whole map here.
+  const STREAM = streamingEnabled();
+  const landuse = STREAM ? new THREE.Group() : buildLanduse(hf, data.landuse);
+  if (STREAM) landuse.name = 'landuse';
 
   setLoad(58, 'Laying 19 000 roads…');
   await nextFrame();
@@ -1505,20 +1510,33 @@ void main(){
     const pr = nativePx();
     if (Math.abs(renderer.getPixelRatio() - pr) > E) onResize();
   };
-  const GFX_SLOW = 0.02; // 50 fps
-  const GFX_FAST = 0.0175; // ~57 fps
+  // Trim / restore thresholds follow the frame-rate cap (Freeze fix 2): with
+  // the 40 fps default a frame is due every 25 ms, so "slow" is under ~33 fps
+  // (30 ms) and "fast" is holding the cap (26 ms). At 60: 20 ms / 17.5 ms as before.
+  let GFX_SLOW = 0.02;
+  let GFX_FAST = 0.0175;
   // Dynamic resolution (Settings > Picture, 2 Dec 2026): under ~28 fps for a
   // 3 s window the drawing scale steps down a little (to the setting's soft
   // floor); with headroom (over ~36 fps) it steps back up to its max.
   // Below the soft floor only after every cheaper saving is used up.
-  const DR_SLOW = 1 / 28;
-  const DR_UP = 1 / 36;
+  let DR_SLOW = 1 / 28;
+  let DR_UP = 1 / 36;
+  const paceLimits = () => {
+    const f = getFps();
+    GFX_SLOW = 1.2 / f;
+    GFX_FAST = 1.05 / f;
+    DR_SLOW = 1 / Math.min(28, f * 0.7);
+    DR_UP = 1 / Math.min(36, f * 0.9);
+  };
+  paceLimits();
   const DR_STEP = 0.05;
   const setScale = (v) => {
     setPxScale(v);
     onResize();
   };
   function gfxAdapt(avg) {
+    paceLimits(); // Settings > Frame rate may have changed
+    if (safe.level > 0 && safe.locked) return; // Safe mode holds its lighter picture
     const now = performance.now();
     const rg = roads.range;
     keepNative();
@@ -1582,29 +1600,162 @@ void main(){
   setTrees(caps.trees);
   setRange(caps.range);
   setHumanCap(caps.humanCap);
-  // Township streaming (OFF by default; localStorage 'izk.stream'='1' or
-  // ?stream=1 turns it on). It only loads/unloads the per-township JSON next
-  // to the normal full-map boot for now; see src/world/streamer.js.
+  // ---- Safe mode / GPU watchdog (Freeze fix 2, 11 Dec 2026) ----------------
+  // Settings > Safe mode: Auto (default) / On / Off. Auto and On watch frame
+  // times; when frames get very slow (average over 60 ms for 2 s, or one frame
+  // over half a second) the game steps down one level at once: lower drawing
+  // resolution, shorter draw distance, less traffic and fewer people, mirrors
+  // slower then off, no ground shadows, no grass tufts. A small toast says
+  // "Safe mode on" once. While in safe mode the quiet quality trimming does not
+  // climb back up. On starts at level 1. A PowerVR phone on Auto starts at the
+  // same lighter values without locking them (it can still climb back up).
+  const safe = { level: 0, locked: false, toast: false, trips: 0, winT: 0, winSum: 0, winN: 0, armT: 0, mode: getSafeMode() };
+  function applySafeLevel(level, lock) {
+    level = Math.max(0, Math.min(2, level | 0));
+    if (level <= 0) return;
+    safe.level = Math.max(safe.level, level);
+    if (lock) safe.locked = true;
+    const L = safe.level;
+    const lim = pictureLimits();
+    if (safe.locked) {
+      setSafeScaleCap(L >= 2 ? Math.min(lim.floor, 0.6) : Math.min(lim.soft, 0.8));
+      onResize();
+    } else if (pxScale() > lim.soft) setScale(lim.soft); // a start value only (dynamic resolution may climb)
+    setRange(Math.min(roads.range, L >= 2 ? 0.35 : 0.45));
+    blobMat.visible = false;
+    setHumanCap(Math.min(humanCap(), L >= 2 ? 3 : 6));
+    setTraf(Math.min(trafD(), L >= 2 ? 0.3 : 0.5));
+    setTufts(Math.min(tuftD(), L >= 2 ? 0 : 0.3));
+    setTrees(Math.min(treeD(), L >= 2 ? 0.4 : 0.6));
+    setMir(Math.max(mirE(), 6));
+    if (L >= 2) {
+      try {
+        if (fares && fares.licence) fares.licence.mirrorsOff = true;
+      } catch {}
+    }
+  }
+  function clearSafe() {
+    safe.level = 0;
+    safe.locked = false;
+    setSafeScaleCap(1);
+    onResize();
+    gfxStats.upBlock = 0; // the normal trimming climbs back up with headroom
+    try {
+      const p = JSON.parse(localStorage.getItem('izk.prefs.v1') || '{}');
+      if (fares && fares.licence) fares.licence.mirrorsOff = p.mirrors === false;
+    } catch {}
+  }
+  function safeWatch(raw) {
+    if (safe.mode === 'off' || safe.level >= 2) return;
+    // not while booting, nor right after a pause / resume (a long first gap)
+    if (bootFrames >= 0 && bootTime < 6) return;
+    if (raw > 1.5) {
+      safe.armT = 0;
+      return;
+    }
+    safe.armT += raw;
+    if (safe.armT < 2) return;
+    let trip = raw > 0.5;
+    safe.winT += raw;
+    safe.winSum += raw;
+    safe.winN++;
+    if (safe.winT >= 2) {
+      if (safe.winSum / safe.winN > 0.06) trip = true;
+      safe.winT = safe.winSum = safe.winN = 0;
+    }
+    if (!trip) return;
+    safe.trips++;
+    safe.armT = 0; // give the lighter picture 2 s before judging again
+    safe.winT = safe.winSum = safe.winN = 0;
+    applySafeLevel(safe.level + 1, true);
+    if (!safe.toast) {
+      safe.toast = true;
+      hud.toast('Safe mode on', 2.5);
+    }
+  }
+  if (safe.mode === 'on') applySafeLevel(1, true);
+  else if (safe.mode === 'auto' && GFX.powervr && MOBILE) applySafeLevel(1, false);
+  // Settings > Safe mode changed while the game runs (src/core/frameCap.js)
+  window.__izkSafeMode = (v) => {
+    safe.mode = v;
+    if (v === 'on') applySafeLevel(Math.max(1, safe.level), true);
+    else if (v === 'off' && safe.level > 0) clearSafe();
+  };
+  // Township streaming (ON by default since Freeze fix 2; ?stream=0 or
+  // localStorage 'izk.stream'='0' turns it off). The streamer holds the
+  // township you are in plus its neighbours: only their road asphalt cells are
+  // in the scene, and each township's landuse mesh is built when it loads and
+  // freed when it drops. Route graph, physics and traffic still use the full
+  // road data (CPU only). See src/world/streamer.js.
   let streamer = null;
-  if (streamingEnabled()) {
-    const s = new TownshipStreamer({ fetchJson: loadJson, maxLoaded: MOBILE ? 8 : 12 });
-    s.init()
-      .then(() => {
-        streamer = s;
-        if (window.__izk) window.__izk.stream = s;
-        window.__izkStream = s;
-        console.log('[IZK] township streaming on:', s.index.townships.length, 'townships');
-      })
-      .catch((err) => console.warn('[IZK] township streaming unavailable', err));
+  const streamStats = { on: STREAM, townships: 0, cells: 0, landuse: 0 };
+  if (STREAM) {
+    const landuseBy = new Map();
+    const s = new TownshipStreamer({
+      fetchJson: loadJson,
+      maxLoaded: MOBILE ? 8 : 12,
+      onChange: (ids) => {
+        const boxes = [];
+        for (const id of ids) {
+          const t = s.byId.get(id);
+          if (t) boxes.push(t.bbox);
+        }
+        const r = roads.setActiveAreas(boxes);
+        streamStats.townships = ids.size;
+        streamStats.cells = r.active;
+      },
+      onLoad: (id, d) => {
+        if (landuseBy.has(id) || !d || !Array.isArray(d.landuse) || !d.landuse.length) return;
+        try {
+          const g = buildLanduse(hf, d.landuse);
+          landuseBy.set(id, g);
+          landuse.add(g);
+          streamStats.landuse = landuseBy.size;
+        } catch (err) {
+          console.warn('[IZK] landuse not built for', id, err);
+        }
+      },
+      onUnload: (id) => {
+        const g = landuseBy.get(id);
+        if (!g) return;
+        landuseBy.delete(id);
+        landuse.remove(g);
+        g.traverse((o) => {
+          if (o.isMesh) {
+            o.geometry.dispose();
+            o.material.dispose();
+          }
+        });
+        streamStats.landuse = landuseBy.size;
+      }
+    });
+    // road cells keep their CPU copy (main.js frees it after upload otherwise),
+    // so a cell dropped from the GPU can be uploaded again later
+    for (const c of roads.cells.values()) for (const m of c.meshes) m.geometry.userData.keepCpu = true;
+    try {
+      await s.init();
+      streamer = s;
+      window.__izkStream = s;
+      console.log('[IZK] township streaming on:', s.index.townships.length, 'townships');
+    } catch (err) {
+      console.warn('[IZK] township streaming unavailable, building the whole map', err);
+      streamStats.on = false;
+      const all = new THREE.Group();
+      all.add(buildLanduse(hf, data.landuse));
+      landuse.add(all);
+    }
   }
   let lastT = performance.now();
   let beatT = 0;
   const fullView = new THREE.Vector2();
+  // Frame-rate cap (Freeze fix 2): Settings > Frame rate 30 / 40 / 60, default
+  // 40. A tick that is not due does nothing at all, so the GPU idles.
+  const pacer = new FramePacer(getFps);
+  const drawStats = { drawn: 0, skipped: 0, covered: 0 };
+  window.__izkDrawn = drawStats;
   function frame() {
     requestAnimationFrame(frame);
     const t = performance.now();
-    const raw = (t - lastT) / 1000;
-    lastT = t;
     // tell the Android app we're alive (its freeze watchdog), once a second
     if (window.IZKNative && t - beatT > 1000) {
       beatT = t;
@@ -1612,7 +1763,18 @@ void main(){
         window.IZKNative.ping();
       } catch {}
     }
-    if (paused) return; // nothing moves or draws; the last frame stays on screen
+    if (paused || document.hidden) {
+      // nothing moves or draws; the last frame stays on screen
+      lastT = t;
+      pacer.reset();
+      return;
+    }
+    if (!pacer.shouldDraw(t)) {
+      drawStats.skipped++;
+      return;
+    }
+    const raw = (t - lastT) / 1000;
+    lastT = t;
     if (takePictureDirty()) onResize(); // Settings > Picture changed (resize only while drawing)
     if (seatHold) {
       // seat overlay: the world holds still; only the view redraws as the seat moves
@@ -1628,6 +1790,7 @@ void main(){
     }
     try {
       frameBody(raw);
+      drawStats.drawn++;
       if (holdAfterFirst) {
         // front page: the city is built and its first frame drawn (shaders and
         // textures are on the GPU), now it idles until Play
@@ -1677,6 +1840,7 @@ void main(){
       gfxAdapt(avg);
       resT = resSum = resN = 0;
     }
+    safeWatch(raw);
     // watchdog: very slow frames well after street life appeared (not the
     // one-off hitch when it first shows) -> drop street life for this run
     if (streetLifeOn) streetLifeAge += Math.min(raw, 0.1);
@@ -1892,6 +2056,11 @@ void main(){
     }
     if (roadToastCooldown > 0) roadToastCooldown -= dt;
 
+    // the big map covers the whole 3D view: the world keeps running, nothing is drawn
+    if (bigmap.open && !holdAfterFirst) {
+      drawStats.covered++;
+      return;
+    }
     // mirrors first, so their glass shows this frame's picture
     mirrorFrame();
     if (fares && fares.licence) fares.licence.renderMirrors(renderer, scene, camera, vehicle, inVehicle, cockpit.visible);
@@ -1909,6 +2078,11 @@ void main(){
   const now = gameClock.now();
   updateEnvironment(now);
   updateCamera(0, true);
+  if (streamer) {
+    // only your township and its neighbours go to the GPU (roads, landuse)
+    streamer.update(camera.position.x, camera.position.z);
+    await Promise.race([streamer.settle(), new Promise((r) => setTimeout(r, 4000))]);
+  }
   roads.update(camera.position.x, camera.position.z, 1e9); // build nearby road detail up front
   if (buildings) buildings.update(camera.position.x, camera.position.z, 400);
   if (kasi) kasi.update(camera.position.x, camera.position.z);
@@ -1920,6 +2094,10 @@ void main(){
   cameraReady = true;
   // Small debug handle for automated checks / console tinkering.
   window.__izk = { shelters, publicPlaces, mallInteriors, tufts, gfx: { GFX, stats: gfxStats, state: () => ({ setting: GFX.setting, safety: caps.safety, rescued: GFX.rescued, detected: GFX.detected, signals: GFX.signals, px: renderer.getPixelRatio(), native: nativePx(), scale: pxScale(), picture: pictureLimits(), buffer: [renderer.domElement.width, renderer.domElement.height], css: [renderer.domElement.style.width, renderer.domElement.style.height], range: roads.range, blobs: blobMat.visible, humans: humanCap(), tufts: tuftD(), traffic: trafD(), trees: treeD(), mirrorEvery: mirE(), hd: caps.hd, normals: caps.normals, aniso: caps.aniso, sharp: sharp.enabled, ms: gfxStats.ms, steps: gfxStats.steps }) }, busStations, learners, fares, kasi, osmDetail, trains, harbour, grounds, THREE, scene, camera, renderer, vehicle, roads, hf, gameClock, weather, traffic, streetLife, buildings, city, props, dirSigns, streetSigns, gps, bigmap, medians, water, realLandmarks };
+  window.__izk.safe = safe;
+  window.__izk.stream = streamStats;
+  window.__izk.streamer = streamer;
+  window.__izk.applySafe = (l) => applySafeLevel(l, true);
   // test hooks: player on foot, street life now (no slow-frame watchdog)
   window.__izk.player = player;
   window.__izk.story = story ? story.api : null; // story mode hook for other agents (src/story/story.js)
