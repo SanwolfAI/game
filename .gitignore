@@ -13,3 +13,6 @@ android/hd_assets/build/
 *.jks
 *.keystore
 *.pem
+
+# The test-only APK key is meant to be committed
+!android/test-signing/ethekwini-test.p12

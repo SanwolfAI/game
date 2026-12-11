@@ -12,18 +12,22 @@ android {
         versionCode run
         versionName "0.1.${run}"
     }
-    // Optional stable signing key, supplied by CI secrets (never committed).
-    // Without it Gradle uses its default debug key, so the APK still builds.
-    def ksPath = System.getenv("IZK_KEYSTORE_PATH")
-    def hasKs = ksPath && file(ksPath).exists()
+    // Test APK signing. A CI secret key wins if set; otherwise the committed
+    // TEST-ONLY key in android/test-signing is used, so every build is signed
+    // the same way and installs over the last one (no "package conflicts").
+    // Never use this test key for the Play Store.
+    def envKs = System.getenv("IZK_KEYSTORE_PATH")
+    def useEnv = envKs && file(envKs).exists()
+    def testKs = rootProject.file("test-signing/ethekwini-test.p12")
+    def hasKs = useEnv || testKs.exists()
     signingConfigs {
         if (hasKs) {
             release_test {
-                storeFile file(ksPath)
+                storeFile useEnv ? file(envKs) : testKs
                 storeType 'pkcs12'
-                storePassword System.getenv("IZK_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("IZK_KEY_ALIAS")
-                keyPassword System.getenv("IZK_KEY_PASSWORD")
+                storePassword useEnv ? System.getenv("IZK_KEYSTORE_PASSWORD") : "ethekwini-test"
+                keyAlias useEnv ? System.getenv("IZK_KEY_ALIAS") : "ethekwini-test"
+                keyPassword useEnv ? System.getenv("IZK_KEY_PASSWORD") : "ethekwini-test"
             }
         }
     }
