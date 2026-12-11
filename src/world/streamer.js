@@ -2,11 +2,12 @@
 // its neighbours loaded from src/data/townships/<id>.json, and drops ones that
 // are far away, so a phone only holds the part of Durban around the player.
 //
-// OFF by default. Turn on with localStorage 'izk.stream' = '1' (or ?stream=1).
-// For now it runs NEXT TO the normal loader: the full map is still built at
-// boot from durban-game.json, and this only loads/unloads the per-township
-// data and exposes it (window.__izkStream for testing). Building and freeing
-// road/landuse meshes per township is the next step (see README "Next plan").
+// ON by default since Freeze fix 2 (11 Dec 2026). Off switch: ?stream=0 in the
+// address or localStorage 'izk.stream' = '0'. main.js puts the road asphalt
+// cells of the townships held here in the scene (and takes the rest out) and
+// builds / frees each township's landuse mesh as it loads / drops. The full
+// map (durban-game.json) is still read at boot for the CPU-only parts: route
+// graph, physics surface, traffic (see README "Next plan", step 2).
 //
 // No THREE / DOM imports, so scripts/check-split.mjs runs it in Node.
 
@@ -26,10 +27,12 @@ export function townshipAt(townships, x, z) {
 
 export function streamingEnabled() {
   try {
-    if (typeof location !== 'undefined' && /[?&]stream=1\b/.test(location.search || '')) return true;
-    return typeof localStorage !== 'undefined' && localStorage.getItem('izk.stream') === '1';
+    const q = typeof location !== 'undefined' ? location.search || '' : '';
+    if (/[?&]stream=1\b/.test(q)) return true;
+    if (/[?&]stream=0\b/.test(q)) return false;
+    return !(typeof localStorage !== 'undefined' && localStorage.getItem('izk.stream') === '0');
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -42,8 +45,11 @@ export class TownshipStreamer {
    * @param {number} [o.keepM] a loaded township is only dropped once the player is this far past its box
    * @param {(id: string, data: object) => void} [o.onLoad]
    * @param {(id: string) => void} [o.onUnload]
+   * @param {(ids: Set<string>) => void} [o.onChange] the held set (wanted + loaded + loading) changed
    */
-  constructor({ fetchJson, base = './src/data/', maxLoaded = 10, keepM = 1500, onLoad = null, onUnload = null }) {
+  constructor({ fetchJson, base = './src/data/', maxLoaded = 10, keepM = 1500, onLoad = null, onUnload = null, onChange = null }) {
+    this.onChange = onChange;
+    this._heldKey = '';
     this.fetchJson = fetchJson;
     this.base = base;
     this.maxLoaded = maxLoaded;
@@ -92,6 +98,24 @@ export class TownshipStreamer {
     this.current = want[0] || null;
     for (const id of want) if (!this.loaded.has(id) && !this.pending.has(id)) this._load(id);
     this._unloadFar(x, z, new Set(want));
+    this._emit(want);
+  }
+
+  /** Townships held now: wanted (synchronous, from the index) + loaded + loading. */
+  held(want = null) {
+    const s = new Set(want || []);
+    for (const id of this.loaded.keys()) s.add(id);
+    for (const id of this.pending.keys()) s.add(id);
+    return s;
+  }
+
+  _emit(want) {
+    if (!this.onChange) return;
+    const s = this.held(want);
+    const key = [...s].sort().join(',');
+    if (key === this._heldKey) return;
+    this._heldKey = key;
+    this.onChange(s);
   }
 
   _unloadFar(x, z, want) {

@@ -1,6 +1,7 @@
 // Speed settings the player can switch (28 Nov 2026): Mirrors on/off and a
 // small FPS counter in the corner. Both are saved in prefs (izk.prefs.v1).
 import { prefs, setPref } from './prefs.js';
+import { getFps } from '../../core/frameCap.js';
 
 let fpsEl = null;
 let fpsOn = false;
@@ -17,13 +18,21 @@ function fpsLoop(now) {
     frames = 0;
     return;
   }
-  frames++;
-  if (!t0) t0 = now;
+  // count the frames the game really drew (main.js skips ticks to hold the
+  // Settings > Frame rate cap), not the screen's refresh ticks
+  const ds = window.__izkDrawn;
+  const drawn = ds ? ds.drawn - ds.covered : 0;
+  if (!t0) {
+    t0 = now;
+    frames = drawn;
+  }
+  if (!ds) frames++;
   if (now - t0 >= 500) {
-    const fps = Math.round((frames * 1000) / (now - t0));
+    const n = ds ? drawn - frames : frames;
+    const fps = Math.round((n * 1000) / (now - t0));
     fpsEl.textContent = fps + ' fps';
-    fpsEl.style.color = fps >= 55 ? '#8ef59a' : fps >= 30 ? '#ffd36a' : '#ff7a6a';
-    frames = 0;
+    fpsEl.style.color = fps >= getFps() * 0.9 ? '#8ef59a' : fps >= getFps() * 0.6 ? '#ffd36a' : '#ff7a6a';
+    frames = ds ? drawn : 0;
     t0 = now;
   }
 }
